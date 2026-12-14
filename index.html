@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Restaurant Tracker – Dein persönliches Essenstagebuch</title>
+  <!-- App-Icon, Favicon & Apple-Touch-Icon (inkl. Inline-SVG Data-URI Fallback) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23E55A3C'/%3E%3Cstop offset='100%25' stop-color='%23F59E0B'/%3E%3C/linearGradient%3E%3ClinearGradient id='gold' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23FDE68A'/%3E%3Cstop offset='100%25' stop-color='%23D97706'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='120' height='120' rx='28' fill='url(%23bg)'/%3E%3Cpath d='M60 28c-19 0-34 15-34 34 0 18 34 42 34 42s34-24 34-42c0-19-15-34-34-34z' fill='%23C8462B' stroke='%23FDBA74' stroke-width='3'/%3E%3Ccircle cx='60' cy='58' r='22' fill='url(%23gold)'/%3E%3Cpath d='M45 62a15 15 0 0 1 30 0H45z' fill='%2392400E'/%3E%3Ccircle cx='60' cy='45' r='3' fill='%2392400E'/%3E%3Crect x='43' y='63' width='34' height='3' rx='1.5' fill='%2392400E'/%3E%3Cpath d='M94 24c-2.5-2.5-6.5-2.5-9 0l-1 1-1-1c-2.5-2.5-6.5-2.5-9 0-2.5 2.5-2.5 6.5 0 9l10 10 10-10c2.5-2.5 2.5-6.5 0-9z' fill='%23EF4444'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="icon.png" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Inter & Plus Jakarta Sans -->
@@ -146,9 +149,63 @@
   <!-- Top Header -->
   <header class="sticky top-0 z-30 bg-cream-50/95 backdrop-blur-md border-b border-cream-200">
     <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5 cursor-pointer min-w-0" onclick="switchTab('restaurants')">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-terracotta-500 to-amberwarm-600 flex items-center justify-center text-white shadow-md shadow-terracotta-500/20 shrink-0">
-          <i data-lucide="utensils" class="w-5 h-5"></i>
+      <div class="flex items-center gap-3 cursor-pointer min-w-0" onclick="switchTab('restaurants')">
+        <!-- App-Logo Badge (lädt optional icon.png aus dem Repository, mit nahtlosem 3D-Stil Inline-SVG Fallback) -->
+        <div class="relative w-11 h-11 rounded-xl overflow-hidden shadow-md shadow-terracotta-500/25 shrink-0 ring-1 ring-amberwarm-400/40 bg-gradient-to-br from-[#E55A3C] via-[#DC6B34] to-[#F59E0B] flex items-center justify-center">
+          <img
+            src="icon.png"
+            alt="Restaurant Tracker Logo"
+            class="w-full h-full object-cover"
+            onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+          />
+          <svg class="hidden w-full h-full" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="logoBgGrad" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#E55A3C"/>
+                <stop offset="55%" stop-color="#DF6A33"/>
+                <stop offset="100%" stop-color="#F59E0B"/>
+              </linearGradient>
+              <linearGradient id="logoGoldGrad" x1="60" y1="36" x2="60" y2="96" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#FEF08A"/>
+                <stop offset="50%" stop-color="#FBBF24"/>
+                <stop offset="100%" stop-color="#D97706"/>
+              </linearGradient>
+              <linearGradient id="logoPinGrad" x1="60" y1="30" x2="60" y2="104" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#EA6747"/>
+                <stop offset="100%" stop-color="#B83B22"/>
+              </linearGradient>
+            </defs>
+            <!-- Hintergrund -->
+            <rect width="120" height="120" rx="26" fill="url(#logoBgGrad)"/>
+            <!-- Dezente Deko-Elemente (Teller, Blatt, Löffel) -->
+            <circle cx="14" cy="24" r="24" stroke="#FDBA74" stroke-opacity="0.35" stroke-width="4" fill="#F97316" fill-opacity="0.2"/>
+            <path d="M97 56c6-6 12-5 13-4 1 1 2 7-4 13-4 4-9 4-11 2-2-2-2-7 2-11z" fill="#FDBA74" fill-opacity="0.32"/>
+            <!-- 5 Goldene Sterne im Bogen -->
+            <g fill="url(#logoGoldGrad)">
+              <polygon points="34,27 35.6,30.5 39.4,31 36.6,33.6 37.3,37.4 34,35.6 30.7,37.4 31.4,33.6 28.6,31 32.4,30.5"/>
+              <polygon points="46,21 47.6,24.5 51.4,25 48.6,27.6 49.3,31.4 46,29.6 42.7,31.4 43.4,27.6 40.6,25 44.4,24.5"/>
+              <polygon points="60,18 61.9,22 66.2,22.6 63,25.6 63.8,29.9 60,27.8 56.2,29.9 57,25.6 53.8,22.6 58.1,22"/>
+              <polygon points="74,21 75.6,24.5 79.4,25 76.6,27.6 77.3,31.4 74,29.6 70.7,31.4 71.4,27.6 68.6,25 72.4,24.5"/>
+              <polygon points="86,27 87.6,30.5 91.4,31 88.6,33.6 89.3,37.4 86,35.6 82.7,37.4 83.4,33.6 80.6,31 84.4,30.5"/>
+            </g>
+            <!-- Kleines Herz oben rechts -->
+            <path d="M103 18c-2.2-2.2-5.8-2.2-8 0l-1 1-1-1c-2.2-2.2-5.8-2.2-8 0-2.2 2.2-2.2 5.8 0 8l9 9 9-9c2.2-2.2 2.2-5.8 0-8z" fill="#EF4444"/>
+            <!-- Standort-Pin -->
+            <path d="M60 32c-16.6 0-30 13.2-30 29.6 0 16.8 30 40.4 30 40.4s30-23.6 30-40.4C90 45.2 76.6 32 60 32z" fill="url(#logoPinGrad)" stroke="#FDBA74" stroke-width="2.5"/>
+            <!-- Goldener Teller -->
+            <circle cx="60" cy="60" r="20" fill="url(#logoGoldGrad)" stroke="#92400E" stroke-width="1.2"/>
+            <!-- Servierglocke (Cloche) -->
+            <circle cx="60" cy="46.5" r="2.4" fill="#92400E"/>
+            <path d="M47 59c0-6.8 5.8-11.5 13-11.5S73 52.2 73 59H47z" fill="#92400E"/>
+            <rect x="45" y="60.2" width="30" height="2.6" rx="1.3" fill="#92400E"/>
+            <!-- Gabel & Messer -->
+            <g fill="url(#logoGoldGrad)" stroke="#78350F" stroke-width="1.1">
+              <!-- Gabel -->
+              <path d="M52 67v7c0 1.8 1.2 3 2.5 3.3V91c0 1.1.9 2 2 2s2-.9 2-2V77.3c1.3-.3 2.5-1.5 2.5-3.3v-7h-1.6v5.5h-1.3V67h-1.4v5.5h-1.3V67H52z"/>
+              <!-- Messer -->
+              <path d="M64 67c2.4 0 4 2.3 4 6.5v6.5h-2v11c0 1.1-.9 2-2 2s-2-.9-2-2V67h2z"/>
+            </g>
+          </svg>
         </div>
         <div class="min-w-0">
           <h1 class="font-display font-extrabold text-base sm:text-lg text-stone-900 leading-tight truncate">Restaurant Tracker</h1>

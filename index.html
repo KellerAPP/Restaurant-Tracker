@@ -1,0 +1,2538 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Restaurant Tracker – Dein persönliches Essenstagebuch</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- PeerJS für direkte Browser-zu-Browser WebRTC P2P-Verbindung -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            cream: {
+              50: '#FDFBF7',
+              100: '#FAF7F2',
+              200: '#F1E9DC',
+              300: '#E5D8C3',
+            },
+            terracotta: {
+              50: '#FFF4ED',
+              100: '#FFE6D5',
+              500: '#C85A32',
+              600: '#B04A25',
+              700: '#913818',
+            },
+            amberwarm: {
+              400: '#FBBF24',
+              500: '#F59E0B',
+              600: '#D97706',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #FAF7F2;
+      color: #292524;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1E9DC;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D6C7B2;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #B8A58B;
+    }
+    /* Hide scrollbar for horizontal chips */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* Pulse animation for speech recognition */
+    @keyframes micPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(217, 93, 57, 0.5); }
+      50% { transform: scale(1.08); box-shadow: 0 0 0 8px rgba(217, 93, 57, 0); }
+    }
+    .mic-active {
+      animation: micPulse 1.4s infinite;
+      background-color: #D95D39 !important;
+      color: white !important;
+    }
+    /* Print styles for PDF export */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #print-area, #print-area * {
+        visibility: visible;
+      }
+      #print-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        background: white !important;
+        color: black !important;
+        padding: 20px;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-terracotta-100 selection:text-terracotta-700">
+
+  <!-- Toast / Benachrichtigungs-Banner (ersetzt alert) -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+  <!-- Bestätigungs-Modal (ersetzt confirm) -->
+  <div id="confirm-modal" class="fixed inset-0 z-[90] bg-stone-900/60 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-cream-200 animate-fade-in">
+      <div class="flex items-start gap-3">
+        <div id="confirm-icon-wrap" class="p-2.5 rounded-xl bg-red-100 text-red-600 shrink-0">
+          <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+        </div>
+        <div class="flex-1">
+          <h3 id="confirm-title" class="font-display font-bold text-lg text-stone-900">Bist du sicher?</h3>
+          <p id="confirm-message" class="text-sm text-stone-600 mt-1.5 leading-relaxed"></p>
+        </div>
+      </div>
+      <div class="mt-6 flex items-center justify-end gap-3">
+        <button id="confirm-cancel-btn" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-stone-600 bg-stone-100 hover:bg-stone-200 transition">Abbrechen</button>
+        <button id="confirm-ok-btn" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 shadow-sm transition">Bestätigen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lightbox Modal für Vollbild-Fotos -->
+  <div id="lightbox-modal" class="fixed inset-0 z-[95] bg-black/90 hidden flex-col items-center justify-center p-4">
+    <div class="w-full max-w-3xl flex justify-between items-center text-white mb-3">
+      <span id="lightbox-caption" class="text-sm font-medium text-stone-300 truncate pr-4">Foto-Vorschau</span>
+      <button onclick="closeLightbox()" class="p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition">
+        <i data-lucide="x" class="w-6 h-6"></i>
+      </button>
+    </div>
+    <img id="lightbox-img" src="" alt="Vollbild" class="max-h-[80vh] max-w-full rounded-xl object-contain shadow-2xl" />
+  </div>
+
+  <!-- Druck-Bereich (unsichtbar im normalen Betrieb, sichtbar bei window.print) -->
+  <div id="print-area" class="hidden"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-cream-50/95 backdrop-blur-md border-b border-cream-200">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 cursor-pointer min-w-0" onclick="switchTab('restaurants')">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-terracotta-500 to-amberwarm-600 flex items-center justify-center text-white shadow-md shadow-terracotta-500/20 shrink-0">
+          <i data-lucide="utensils" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="font-display font-extrabold text-base sm:text-lg text-stone-900 leading-tight truncate">Restaurant Tracker</h1>
+          <p class="text-[11px] sm:text-xs text-stone-500 font-medium truncate">Dein persönliches Essenstagebuch</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Kompakter Gruppen-Sync Status-Badge im Header -->
+        <button id="header-sync-badge" onclick="switchTab('settings')" title="Gruppen- & Partner-Sync Einstellungen öffnen" class="hidden sm:flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-cream-100 hover:bg-cream-200 border border-cream-300 text-stone-700 text-xs font-semibold transition">
+          <span id="header-sync-dot" class="w-2 h-2 rounded-full bg-stone-400"></span>
+          <span id="header-sync-text">Gruppen-Sync</span>
+        </button>
+
+        <button onclick="openNewRestaurantModal()" class="flex items-center gap-1.5 bg-terracotta-500 hover:bg-terracotta-600 active:scale-[0.98] text-white font-semibold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl shadow-md shadow-terracotta-500/20 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Restaurant</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hauptinhalt -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 pt-4 pb-28">
+
+    <!-- ==================== TAB 1: RESTAURANTS ==================== -->
+    <section id="tab-restaurants" class="space-y-4">
+      <!-- Suchleiste -->
+      <div class="relative">
+        <i data-lucide="search" class="w-5 h-5 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        <input
+          type="text"
+          id="search-input"
+          oninput="handleSearch(this.value)"
+          placeholder="Nach Restaurant, Gericht, Notiz oder Stadt suchen..."
+          class="w-full pl-11 pr-10 py-3 bg-white border border-cream-300 rounded-2xl text-sm text-stone-800 placeholder-stone-400 shadow-xs focus:outline-none focus:ring-2 focus:ring-terracotta-500/40 focus:border-terracotta-500 transition"
+        />
+        <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700 rounded-full">
+          <i data-lucide="x-circle" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Filter- & Sortierleiste -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <!-- Ansichts-Filter Chips -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+          <button onclick="setRestaurantFilter('all')" data-filter="all" class="filter-chip px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition bg-stone-900 text-white shadow-xs">
+            Alle
+          </button>
+          <button onclick="setRestaurantFilter('favorites')" data-filter="favorites" class="filter-chip px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition bg-white text-stone-600 border border-cream-300 hover:bg-cream-100">
+            ♥ Favoriten
+          </button>
+          <button onclick="setRestaurantFilter('category')" data-filter="category" class="filter-chip px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition bg-white text-stone-600 border border-cream-300 hover:bg-cream-100">
+            Nach Kategorie
+          </button>
+          <button onclick="setRestaurantFilter('city')" data-filter="city" class="filter-chip px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition bg-white text-stone-600 border border-cream-300 hover:bg-cream-100">
+            Nach Stadt/Ort
+          </button>
+        </div>
+
+        <!-- Sortierung -->
+        <div class="flex items-center gap-2 self-end sm:self-auto">
+          <label for="sort-select" class="text-xs text-stone-500 font-medium whitespace-nowrap">Sortieren:</label>
+          <select id="sort-select" onchange="setRestaurantSort(this.value)" class="bg-white border border-cream-300 text-stone-700 text-xs font-semibold rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-terracotta-500/40">
+            <option value="recent">Zuletzt besucht</option>
+            <option value="rating">Beste Bewertung</option>
+            <option value="name">Name (A–Z)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Sub-Filter für Kategorie oder Stadt (erscheint dynamisch) -->
+      <div id="subfilter-container" class="hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1"></div>
+
+      <!-- Statistik-Leiste -->
+      <div id="restaurants-summary-bar" class="flex items-center justify-between text-xs text-stone-500 px-1">
+        <span id="restaurant-count-label">3 Restaurants</span>
+        <span id="total-visits-label">5 Besuche gesamt</span>
+      </div>
+
+      <!-- Restaurant Liste -->
+      <div id="restaurants-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- ==================== TAB 2: GERICHTE & FAVORITEN ==================== -->
+    <section id="tab-dishes" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 border border-cream-200 shadow-xs">
+        <h2 class="font-display font-bold text-lg text-stone-900">Gerichte & Getränke</h2>
+        <p class="text-xs text-stone-500 mt-0.5">Alle probierten Speisen und Getränke aus deinen Restaurantbesuchen im Überblick.</p>
+
+        <!-- Suchfeld für Gerichte -->
+        <div class="relative mt-3">
+          <i data-lucide="search" class="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input type="text" id="dish-search-input" oninput="renderDishesTab()" placeholder="Gericht, Getränk oder Restaurant filtern..." class="w-full pl-10 pr-4 py-2.5 bg-cream-50 border border-cream-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-terracotta-500/40" />
+        </div>
+
+        <!-- Filter Buttons für Nochmal bestellen & Favoriten -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar mt-3 pb-1">
+          <button onclick="setDishFilter('all')" data-dish-filter="all" class="dish-filter-chip px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap bg-stone-900 text-white">Alle</button>
+          <button onclick="setDishFilter('fav')" data-dish-filter="fav" class="dish-filter-chip px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap bg-cream-100 text-stone-700 hover:bg-cream-200">★ Favoriten</button>
+          <button onclick="setDishFilter('yes')" data-dish-filter="yes" class="dish-filter-chip px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap bg-emerald-50 text-emerald-700 border border-emerald-200">Nochmal: Ja</button>
+          <button onclick="setDishFilter('maybe')" data-dish-filter="maybe" class="dish-filter-chip px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap bg-amber-50 text-amber-700 border border-amber-200">Nochmal: Vielleicht</button>
+          <button onclick="setDishFilter('no')" data-dish-filter="no" class="dish-filter-chip px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap bg-rose-50 text-rose-700 border border-rose-200">Nochmal: Nein</button>
+        </div>
+      </div>
+
+      <div id="dishes-list" class="space-y-3"></div>
+    </section>
+
+    <!-- ==================== TAB 3: EINSTELLUNGEN & BACKUP ==================== -->
+    <section id="tab-settings" class="hidden space-y-5">
+      <!-- Verschlüsselte Punkt-zu-Punkt Gruppen- & Partner-Synchronisation (P2P WebRTC + AES-256) -->
+      <div class="bg-white rounded-2xl p-5 border border-cream-200 shadow-xs space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div class="p-2.5 rounded-xl bg-terracotta-50 text-terracotta-600 shrink-0 border border-terracotta-100">
+              <i data-lucide="users" class="w-6 h-6"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="font-display font-bold text-base text-stone-900">Gruppen- & Partner-Sync (P2P & Verschlüsselt)</h2>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                  <i data-lucide="lock" class="w-3 h-3"></i> AES-256 E2E
+                </span>
+              </div>
+              <p class="text-xs text-stone-600 mt-1 leading-relaxed">
+                Direkte Punkt-zu-Punkt-Verbindung für dich, deinen Partner oder eine ganze Gruppe. Alle Bewertungen, Besuche und Gerichte werden vor dem Versand Ende-zu-Ende-verschlüsselt und <strong>nur beim Öffnen der App</strong> automatisch abgeglichen.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Status-Anzeige -->
+        <div class="bg-cream-50 rounded-xl p-3.5 border border-cream-200 flex items-center justify-between gap-3 flex-wrap">
+          <div class="flex items-center gap-2.5">
+            <span id="p2p-status-dot" class="w-2.5 h-2.5 rounded-full bg-stone-400 shrink-0"></span>
+            <div>
+              <p id="p2p-status-title" class="text-xs font-bold text-stone-800">Bereit für Gruppe / Partner</p>
+              <p id="p2p-status-sub" class="text-[11px] text-stone-500">Teile den Einladungslink mit einer Person oder einer ganzen Gruppe.</p>
+            </div>
+          </div>
+          <button type="button" id="p2p-manual-sync-btn" onclick="triggerP2PSync(true)" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold transition shrink-0">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Jetzt abgleichen</span>
+          </button>
+        </div>
+
+        <!-- Sandbox / WebSocket Hinweis (wird nur eingeblendet, wenn externe WebSockets blockiert sind) -->
+        <div id="p2p-sandbox-notice" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-900 leading-relaxed">
+          <strong>Hinweis zur Vorschau-Umgebung:</strong> Externe WebSocket-Verbindungen (WebRTC-Signaling) sind in dieser Canvas-Sandbox aus Sicherheitsgründen deaktiviert. Der lokale P2P-Kanal (<code class="bg-amber-100 px-1 rounded">BroadcastChannel</code>) sowie der verschlüsselte Link-Abgleich funktionieren weiterhin ohne Fehler. Auf einem regulären Webserver oder lokal im Browser wird automatisch die direkte WebRTC-Gruppenverbindung genutzt.
+        </div>
+
+        <!-- Einladungslink Bereich -->
+        <div id="p2p-invite-box" class="space-y-2.5">
+          <div class="flex flex-col sm:flex-row gap-2">
+            <button type="button" onclick="shareP2PInviteLink()" class="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white text-xs font-semibold shadow-xs transition">
+              <i data-lucide="share-2" class="w-4 h-4"></i>
+              <span>Einladung an Gruppe senden</span>
+            </button>
+            <button type="button" onclick="copyP2PInviteLink()" class="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-cream-100 hover:bg-cream-200 text-stone-800 border border-cream-300 text-xs font-semibold transition">
+              <i data-lucide="copy" class="w-4 h-4"></i>
+              <span>Einladung kopieren</span>
+            </button>
+          </div>
+          <p class="text-[11px] text-stone-500 leading-relaxed">
+            <strong>So funktioniert Gruppen-Sync:</strong> Sende die Einladung an deinen Partner oder deine Gruppe (z. B. per WhatsApp oder Signal). Alle, die den Link öffnen, treten demselben Ende-zu-Ende-verschlüsselten Gruppenraum bei.
+          </p>
+        </div>
+
+        <!-- Aktionen für Gruppenverbindung -->
+        <div id="p2p-paired-actions" class="pt-2 border-t border-cream-200 flex items-center justify-between flex-wrap gap-2">
+          <span id="p2p-peer-info" class="text-[11px] font-mono text-stone-400">Gruppenraum: —</span>
+          <button type="button" onclick="confirmUnpairP2P()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition">
+            <i data-lucide="unlink" class="w-3.5 h-3.5"></i>
+            <span>Gruppe verlassen & neuen Link erzeugen</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Export-Funktionen -->
+      <div class="bg-white rounded-2xl p-5 border border-cream-200 shadow-xs space-y-3">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="file-output" class="w-5 h-5 text-terracotta-500"></i>
+          <h3 class="font-display font-bold text-base text-stone-900">Gesamte Sammlung exportieren</h3>
+        </div>
+        <p class="text-xs text-stone-500">Exportiere dein komplettes Essenstagebuch zum Drucken, Archivieren oder Weitergeben.</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+          <button onclick="exportAllAsText()" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-cream-100 hover:bg-cream-200 text-stone-800 font-semibold text-xs transition border border-cream-300">
+            <i data-lucide="file-text" class="w-4 h-4 text-stone-600"></i>
+            <span>Als Text (.txt)</span>
+          </button>
+          <button onclick="exportAllAsDoc()" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-cream-100 hover:bg-cream-200 text-stone-800 font-semibold text-xs transition border border-cream-300">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-blue-600"></i>
+            <span>Word / HTML (.doc)</span>
+          </button>
+          <button onclick="printAllRestaurants()" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-cream-100 hover:bg-cream-200 text-stone-800 font-semibold text-xs transition border border-cream-300">
+            <i data-lucide="printer" class="w-4 h-4 text-terracotta-600"></i>
+            <span>Drucken / PDF</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Backup & Wiederherstellung -->
+      <div class="bg-white rounded-2xl p-5 border border-cream-200 shadow-xs space-y-3">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="database-backup" class="w-5 h-5 text-terracotta-500"></i>
+          <h3 class="font-display font-bold text-base text-stone-900">Backup & Wiederherstellung (JSON)</h3>
+        </div>
+        <p class="text-xs text-stone-500">Erstelle regelmäßig eine Sicherungsdatei inklusive aller Fotos, um deine Daten auf ein anderes Gerät zu übertragen.</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <button onclick="downloadJsonBackup()" class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-terracotta-500 hover:bg-terracotta-600 text-white font-semibold text-xs shadow-sm transition">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Backup herunterladen (.json)</span>
+          </button>
+          <label class="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-stone-800 hover:bg-stone-900 text-white font-semibold text-xs shadow-sm transition cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span>Backup wiederherstellen</span>
+            <input type="file" accept=".json,application/json" onchange="restoreJsonBackup(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Hilfe & FAQ (Aufklappbar) -->
+      <div class="bg-white rounded-2xl p-5 border border-cream-200 shadow-xs space-y-3">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="help-circle" class="w-5 h-5 text-terracotta-500"></i>
+          <h3 class="font-display font-bold text-base text-stone-900">Hilfe & Häufige Fragen (FAQ)</h3>
+        </div>
+
+        <div class="divide-y divide-cream-200">
+          <details class="py-2.5 group">
+            <summary class="flex items-center justify-between cursor-pointer text-xs font-semibold text-stone-800 list-none">
+              <span>Wie füge ich einen neuen Besuch und Gerichte hinzu?</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-stone-400 group-open:rotate-180 transition-transform"></i>
+            </summary>
+            <p class="text-xs text-stone-600 mt-2 leading-relaxed">
+              Tippe auf eine Restaurant-Karte, um die Detailansicht zu öffnen. Dort findest du den Button <strong>„+ Besuch hinzufügen“</strong>. Für jeden Besuch kannst du das Datum, allgemeine Eindrücke, beliebig viele bestellte Gerichte/Getränke sowie Fotos hinterlegen.
+            </p>
+          </details>
+
+          <details class="py-2.5 group">
+            <summary class="flex items-center justify-between cursor-pointer text-xs font-semibold text-stone-800 list-none">
+              <span>Was bedeutet „Nochmal bestellen: Ja / Vielleicht / Nein“?</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-stone-400 group-open:rotate-180 transition-transform"></i>
+            </summary>
+            <p class="text-xs text-stone-600 mt-2 leading-relaxed">
+              Beim nächsten Besuch im selben Restaurant weißt du sofort, welche Gerichte ein Volltreffer waren (<strong>Ja</strong>), welche okay waren (<strong>Vielleicht</strong>) und wovon du lieber die Finger lässt (<strong>Nein</strong>). Im Tab „Gerichte & Favoriten“ kannst du gezielt danach filtern.
+            </p>
+          </details>
+
+          <details class="py-2.5 group">
+            <summary class="flex items-center justify-between cursor-pointer text-xs font-semibold text-stone-800 list-none">
+              <span>Wie funktioniert die Spracheingabe (Mikrofon)?</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-stone-400 group-open:rotate-180 transition-transform"></i>
+            </summary>
+            <p class="text-xs text-stone-600 mt-2 leading-relaxed">
+              Neben Textfeldern für Gerichte und Notizen findest du ein Mikrofon-Symbol. Tippe darauf und sprich deinen Text auf Deutsch ein. Falls dein Browser die Web Speech API nicht unterstützt, erscheint ein entsprechender Hinweis.
+            </p>
+          </details>
+
+          <details class="py-2.5 group">
+            <summary class="flex items-center justify-between cursor-pointer text-xs font-semibold text-stone-800 list-none">
+              <span>Wie funktioniert der verschlüsselte Gruppen- & Partner-Sync?</span>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-stone-400 group-open:rotate-180 transition-transform"></i>
+            </summary>
+            <p class="text-xs text-stone-600 mt-2 leading-relaxed">
+              Kopiere deinen Einladungslink in den Einstellungen und sende ihn an deinen Partner oder deine Gruppe. Alle Mitglieder, die den Link öffnen, verbinden sich beim Öffnen der App direkt per WebRTC (P2P) und tauschen Restaurants, Besuche und Bewertungen Ende-zu-Ende-verschlüsselt (AES-256) aus. Danach wird die Verbindung automatisch wieder getrennt.
+            </p>
+          </details>
+        </div>
+      </div>
+
+      <!-- Gefahrenzone: Beispieldaten laden / Alle Daten löschen -->
+      <div class="bg-white rounded-2xl p-5 border border-rose-200 shadow-xs space-y-3">
+        <h3 class="font-display font-bold text-sm text-rose-700">Datenverwaltung</h3>
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <button onclick="confirmResetDemoData()" class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-stone-700 font-semibold text-xs transition">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            <span>Beispieldaten wiederherstellen</span>
+          </button>
+          <button onclick="confirmDeleteAllData()" class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs transition">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+            <span>Alle Daten unwiderruflich löschen</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Untere Navigationsleiste (Mobile-First Bottom Tab Bar) -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-cream-200 shadow-[0_-4px_20px_rgba(0,0,0,0.04)]">
+    <div class="max-w-4xl mx-auto grid grid-cols-3 h-16">
+      <button onclick="switchTab('restaurants')" id="nav-restaurants" class="nav-btn flex flex-col items-center justify-center gap-1 text-terracotta-600 font-semibold transition">
+        <i data-lucide="store" class="w-5 h-5"></i>
+        <span class="text-[11px]">Restaurants</span>
+      </button>
+      <button onclick="switchTab('dishes')" id="nav-dishes" class="nav-btn flex flex-col items-center justify-center gap-1 text-stone-400 hover:text-stone-700 font-medium transition">
+        <i data-lucide="utensils-crossed" class="w-5 h-5"></i>
+        <span class="text-[11px]">Gerichte & Favoriten</span>
+      </button>
+      <button onclick="switchTab('settings')" id="nav-settings" class="nav-btn flex flex-col items-center justify-center gap-1 text-stone-400 hover:text-stone-700 font-medium transition">
+        <i data-lucide="settings" class="w-5 h-5"></i>
+        <span class="text-[11px]">Einstellungen & Backup</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== FULLSCREEN DETAIL / EDIT MODAL ==================== -->
+  <div id="restaurant-detail-modal" class="fixed inset-0 z-50 bg-cream-50 hidden flex-col overflow-hidden">
+    <!-- Modal Header -->
+    <div class="bg-white border-b border-cream-200 px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+      <button onclick="closeRestaurantDetail()" class="flex items-center gap-1.5 text-stone-600 hover:text-stone-900 font-semibold text-sm py-1.5 px-2.5 rounded-xl hover:bg-cream-100 transition">
+        <i data-lucide="arrow-left" class="w-5 h-5"></i>
+        <span>Zurück</span>
+      </button>
+
+      <h2 id="detail-modal-title" class="font-display font-bold text-base text-stone-900 truncate">Restaurant Details</h2>
+
+      <div class="flex items-center gap-1.5">
+        <!-- Drei-Punkte-Menü oben rechts (Bearbeiten der Stammdaten & Export) -->
+        <div class="relative" id="detail-more-wrapper">
+          <button type="button" onclick="toggleDetailMoreMenu()" class="p-2 rounded-xl text-stone-600 hover:bg-cream-100 transition" title="Weitere Optionen">
+            <i data-lucide="more-vertical" class="w-5 h-5"></i>
+          </button>
+          <div id="detail-more-menu" class="hidden absolute right-0 mt-1 w-56 bg-white rounded-xl shadow-xl border border-cream-200 py-1.5 z-50 text-xs font-medium">
+            <button type="button" id="menu-edit-master-btn" onclick="enableMasterDataEditing()" class="w-full text-left px-3.5 py-2.5 hover:bg-cream-100 flex items-center gap-2.5 text-stone-800 font-semibold">
+              <i data-lucide="pencil" class="w-4 h-4 text-terracotta-600"></i> Stammdaten bearbeiten
+            </button>
+            <div class="my-1 border-t border-cream-200"></div>
+            <button type="button" onclick="exportSingleAsText()" class="w-full text-left px-3.5 py-2 hover:bg-cream-100 flex items-center gap-2.5 text-stone-700">
+              <i data-lucide="file-text" class="w-4 h-4 text-stone-500"></i> Als Text (.txt) exportieren
+            </button>
+            <button type="button" onclick="exportSingleAsDoc()" class="w-full text-left px-3.5 py-2 hover:bg-cream-100 flex items-center gap-2.5 text-stone-700">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4 text-blue-600"></i> Als Word (.doc) exportieren
+            </button>
+            <button type="button" onclick="printSingleRestaurant()" class="w-full text-left px-3.5 py-2 hover:bg-cream-100 flex items-center gap-2.5 text-stone-700">
+              <i data-lucide="printer" class="w-4 h-4 text-terracotta-600"></i> Drucken / PDF
+            </button>
+          </div>
+        </div>
+
+        <button onclick="saveRestaurantForm()" class="bg-terracotta-500 hover:bg-terracotta-600 text-white font-semibold text-xs sm:text-sm px-4 py-2 rounded-xl shadow-sm transition">
+          Speichern
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal Scrollable Content -->
+    <div id="detail-modal-scroll" class="flex-1 overflow-y-auto px-4 py-5 pb-24">
+      <div class="max-w-3xl mx-auto space-y-6">
+
+        <!-- Stammdaten Lese-Ansicht (Standard bei bereits vorhandenen Restaurants) -->
+        <div id="master-data-readonly-card" class="hidden bg-white rounded-2xl p-5 border border-cream-200 shadow-xs space-y-3.5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 id="ro-name" class="font-display font-extrabold text-xl text-stone-900 leading-tight">Restaurant Name</h3>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cream-100 text-stone-500 text-[10px] font-semibold border border-cream-200">
+                  <i data-lucide="lock" class="w-2.5 h-2.5"></i> Stammdaten geschützt
+                </span>
+              </div>
+              <div id="ro-stars" class="flex items-center gap-1 mt-1.5"></div>
+            </div>
+
+            <!-- Favoriten Toggle bleibt direkt erreichbar -->
+            <button type="button" id="ro-fav-btn" onclick="toggleDetailFavorite()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-cream-300 text-xs font-semibold transition shrink-0">
+              <i data-lucide="heart" class="w-4 h-4"></i>
+              <span>Favorit</span>
+            </button>
+          </div>
+
+          <div id="ro-categories" class="flex flex-wrap gap-1.5"></div>
+
+          <div id="ro-address-row" class="text-xs text-stone-600 flex items-start gap-2 pt-1">
+            <i data-lucide="map-pin" class="w-4 h-4 text-terracotta-500 shrink-0 mt-0.5"></i>
+            <span id="ro-address-text">Keine Adresse hinterlegt</span>
+          </div>
+
+          <div id="ro-notes-box" class="hidden bg-cream-50 rounded-xl p-3 border border-cream-200 text-xs text-stone-700 leading-relaxed"></div>
+
+          <p class="text-[11px] text-stone-400 pt-1 flex items-center gap-1.5">
+            <i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Zum Ändern der Stammdaten tippe oben rechts auf <strong>⋮ → Stammdaten bearbeiten</strong>. Besuche kannst du unten direkt hinzufügen.</span>
+          </p>
+        </div>
+
+        <!-- Stammdaten Bearbeitungs-Karte (bei neuen Restaurants oder nach Klick auf ⋮ -> Bearbeiten) -->
+        <div id="master-data-edit-card" class="bg-white rounded-2xl p-5 border border-cream-200 shadow-xs space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-display font-bold text-base text-stone-900 flex items-center gap-2">
+              <i data-lucide="info" class="w-4 h-4 text-terracotta-500"></i>
+              <span>Stammdaten & Bewertung</span>
+            </h3>
+            <!-- Favoriten Toggle -->
+            <button type="button" id="detail-fav-btn" onclick="toggleDetailFavorite()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-cream-300 text-xs font-semibold transition">
+              <i data-lucide="heart" class="w-4 h-4"></i>
+              <span id="detail-fav-label">Favorit</span>
+            </button>
+          </div>
+
+          <!-- Name -->
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1">Restaurant-Name *</label>
+            <div class="flex gap-2">
+              <input type="text" id="edit-name" placeholder="z. B. Trattoria Da Luigi" class="flex-1 px-3.5 py-2.5 bg-cream-50 border border-cream-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-terracotta-500/40" />
+              <button type="button" onclick="startDictation('edit-name', this)" class="p-2.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-stone-600 transition shrink-0" title="Name einsprechen">
+                <i data-lucide="mic" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Gesamtbewertung Sterne -->
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1.5">Gesamtbewertung</label>
+            <div id="detail-stars-container" class="flex items-center gap-1.5"></div>
+          </div>
+
+          <!-- Kategorien -->
+          <div>
+            <label class="block text-xs font-semibold text-stone-700 mb-1.5">Kategorien / Küche</label>
+            <div id="detail-categories-chips" class="flex flex-wrap gap-1.5 mb-2.5"></div>
+            <div class="flex gap-2">
+              <input type="text" id="new-category-input" placeholder="Eigene Kategorie (z. B. Ramen, Tapas)..." onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomCategory();}" class="flex-1 px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-terracotta-500/40" />
+              <button type="button" onclick="addCustomCategory()" class="px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-900 text-white text-xs font-semibold transition">
+                + Hinzufügen
+              </button>
+            </div>
+          </div>
+
+          <!-- Adresse & Geolocation -->
+          <div class="pt-2 border-t border-cream-200 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <label class="text-xs font-semibold text-stone-700 flex items-center gap-1.5">
+                <i data-lucide="map-pin" class="w-4 h-4 text-terracotta-500"></i>
+                <span>Adresse & Standort</span>
+              </label>
+              <button type="button" id="geo-btn" onclick="useCurrentLocation()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-terracotta-50 hover:bg-terracotta-100 text-terracotta-700 text-xs font-semibold transition">
+                <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
+                <span>Aktuellen Standort verwenden</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="sm:col-span-2">
+                <input type="text" id="edit-street" placeholder="Straße & Hausnummer" class="w-full px-3.5 py-2 bg-cream-50 border border-cream-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-terracotta-500/40" />
+              </div>
+              <div>
+                <input type="text" id="edit-city" placeholder="Stadt / Ort *" class="w-full px-3.5 py-2 bg-cream-50 border border-cream-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-terracotta-500/40" />
+              </div>
+              <div>
+                <input type="text" id="edit-state" placeholder="Bundesland / Region" class="w-full px-3.5 py-2 bg-cream-50 border border-cream-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-terracotta-500/40" />
+              </div>
+              <div>
+                <input type="text" id="edit-country" placeholder="Land (z. B. Deutschland)" class="w-full px-3.5 py-2 bg-cream-50 border border-cream-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-terracotta-500/40" />
+              </div>
+              <div>
+                <input type="text" id="edit-coords" placeholder="Koordinaten (optional)" class="w-full px-3.5 py-2 bg-cream-50 border border-cream-300 rounded-xl text-xs text-stone-500 focus:outline-none focus:ring-2 focus:ring-terracotta-500/40" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Allgemeine Notizen -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-semibold text-stone-700">Allgemeine Notizen zum Restaurant</label>
+              <button type="button" onclick="startDictation('edit-notes', this)" class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cream-100 hover:bg-cream-200 text-stone-600 text-[11px] font-medium transition">
+                <i data-lucide="mic" class="w-3.5 h-3.5"></i> Diktieren
+              </button>
+            </div>
+            <textarea id="edit-notes" rows="2" placeholder="Atmosphäre, Reservierungstipps, Parkplätze, Preisniveau..." class="w-full px-3.5 py-2.5 bg-cream-50 border border-cream-300 rounded-xl text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-terracotta-500/40"></textarea>
+          </div>
+        </div>
+
+        <!-- ==================== BESUCHE-HISTORIE ==================== -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-display font-bold text-base text-stone-900 flex items-center gap-2">
+                <i data-lucide="calendar-days" class="w-4 h-4 text-terracotta-500"></i>
+                <span>Besuche-Historie (<span id="visits-count-badge">0</span>)</span>
+              </h3>
+              <p class="text-xs text-stone-500">Dokumentiere jeden Besuch mit Datum, Gerichten und Fotos.</p>
+            </div>
+            <button type="button" onclick="addNewVisit()" class="flex items-center gap-1.5 bg-stone-900 hover:bg-stone-800 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl shadow-xs transition">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>Besuch hinzufügen</span>
+            </button>
+          </div>
+
+          <div id="visits-container" class="space-y-4"></div>
+        </div>
+
+        <!-- Restaurant löschen Button (nur bei bestehenden Restaurants) -->
+        <div id="delete-restaurant-section" class="pt-4 border-t border-cream-200 flex justify-center">
+          <button type="button" onclick="confirmDeleteCurrentRestaurant()" class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+            <span>Dieses Restaurant komplett löschen</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== DATENSTRUKTUR & INITIALISIERUNG ====================
+    const STORAGE_KEY = 'restaurant_tracker_de_v1';
+    const P2P_CONFIG_KEY = 'restaurant_tracker_p2p_v1';
+    const TOMBSTONES_KEY = 'restaurant_tracker_tombstones_v1';
+
+    const DEFAULT_CATEGORIES = [
+      'Italienisch', 'Burger', 'Café', 'Asiatisch', 'Deutsch', 'Pizza',
+      'Sushi', 'Steakhouse', 'Vegetarisch', 'Vegan', 'Frühstück', 'Mexikanisch', 'Bäckerei'
+    ];
+
+    // Realistische deutsche Beispieldaten zum sofortigen Ausprobieren
+    const DEMO_DATA = [
+      {
+        id: 'rest-1',
+        name: 'Osteria Da Matteo',
+        street: 'Maximilianstraße 24',
+        city: 'München',
+        state: 'Bayern',
+        country: 'Deutschland',
+        coords: '48.1386, 11.5820',
+        categories: ['Italienisch', 'Pizza'],
+        notes: 'Wunderschöner Innenhof im Sommer. Unbedingt vorher reservieren! Sehr aufmerksamer Service und hausgemachte Pasta.',
+        isFavorite: true,
+        rating: 5,
+        createdAt: '2026-10-12T18:30:00Z',
+        updatedAt: '2026-11-28T20:00:00Z',
+        visits: [
+          {
+            id: 'visit-101',
+            date: '2026-11-28',
+            notes: 'Gemütliches Abendessen zu zweit. Perfekter Espresso zum Abschluss.',
+            photos: [],
+            updatedAt: '2026-11-28T20:00:00Z',
+            dishes: [
+              {
+                id: 'dish-1',
+                name: 'Tagliatelle al Tartufo',
+                notes: 'Frischer schwarzer Trüffel, al dente gekocht – ein Traum!',
+                isFavorite: true,
+                reorder: 'yes'
+              },
+              {
+                id: 'dish-2',
+                name: 'Pizza Diavola',
+                notes: 'Knuspriger Rand aus dem Steinofen, angenehme Schärfe.',
+                isFavorite: false,
+                reorder: 'yes'
+              },
+              {
+                id: 'dish-3',
+                name: 'Tiramisu Classico',
+                notes: 'Sehr cremig, nicht zu süß.',
+                isFavorite: true,
+                reorder: 'yes'
+              }
+            ]
+          },
+          {
+            id: 'visit-102',
+            date: '2026-10-12',
+            notes: 'Mittagstisch unter der Woche – ging angenehm schnell.',
+            photos: [],
+            updatedAt: '2026-10-12T14:00:00Z',
+            dishes: [
+              {
+                id: 'dish-4',
+                name: 'Bruschetta Pomodoro',
+                notes: 'Gute Vorspeise, viel Knoblauch.',
+                isFavorite: false,
+                reorder: 'maybe'
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'rest-2',
+        name: 'Kaffeerösterei & Café Goldstück',
+        street: 'Sternschanze 14',
+        city: 'Hamburg',
+        state: 'Hamburg',
+        country: 'Deutschland',
+        coords: '53.5629, 9.9625',
+        categories: ['Café', 'Frühstück', 'Vegetarisch'],
+        notes: 'Eigene Röstung, super Flat White. Am Wochenende ab 10 Uhr oft voll.',
+        isFavorite: true,
+        rating: 4,
+        createdAt: '2026-11-05T10:15:00Z',
+        updatedAt: '2026-12-06T12:00:00Z',
+        visits: [
+          {
+            id: 'visit-201',
+            date: '2026-12-06',
+            notes: 'Sonntags-Brunch mit Freunden.',
+            photos: [],
+            updatedAt: '2026-12-06T12:00:00Z',
+            dishes: [
+              {
+                id: 'dish-5',
+                name: 'Avocado Sauerteig-Stulle mit pochiertem Ei',
+                notes: 'Riesige Portion, toll gewürzt mit Dukkah.',
+                isFavorite: true,
+                reorder: 'yes'
+              },
+              {
+                id: 'dish-6',
+                name: 'Zimtschnecke (warm)',
+                notes: 'Frisch aus dem Ofen, etwas viel Zuckerguss.',
+                isFavorite: false,
+                reorder: 'maybe'
+              },
+              {
+                id: 'dish-7',
+                name: 'Matcha Latte Hafer',
+                notes: 'Leider etwas zu dünn.',
+                isFavorite: false,
+                reorder: 'no'
+              }
+            ]
+          }
+        ]
+      },
+      {
+        id: 'rest-3',
+        name: 'Burgerwerkstatt & Grill',
+        street: 'Kastanienallee 88',
+        city: 'Berlin',
+        state: 'Berlin',
+        country: 'Deutschland',
+        coords: '52.5388, 13.4121',
+        categories: ['Burger', 'Steakhouse'],
+        notes: 'Solide Smash-Burger und hausgemachte Limonaden. Lockere Atmosphäre.',
+        isFavorite: false,
+        rating: 4,
+        createdAt: '2026-09-20T19:45:00Z',
+        updatedAt: '2026-11-15T21:00:00Z',
+        visits: [
+          {
+            id: 'visit-301',
+            date: '2026-11-15',
+            notes: 'Schnelles Abendessen vor dem Kino.',
+            photos: [],
+            updatedAt: '2026-11-15T21:00:00Z',
+            dishes: [
+              {
+                id: 'dish-8',
+                name: 'Double Truffle Smash Burger',
+                notes: 'Saftiges Fleisch, tolle Trüffel-Mayo.',
+                isFavorite: true,
+                reorder: 'yes'
+              },
+              {
+                id: 'dish-9',
+                name: 'Süßkartoffel-Pommes',
+                notes: 'Waren leider etwas labbrig.',
+                isFavorite: false,
+                reorder: 'no'
+              }
+            ]
+          }
+        ]
+      }
+    ];
+
+    // App State
+    let restaurants = [];
+    let deletedTombstones = {}; // { [id]: isoTimestamp } für zuverlässigen P2P-Löschabgleich
+    let currentTab = 'restaurants';
+    let restaurantFilter = 'all'; // 'all' | 'favorites' | 'category' | 'city'
+    let selectedSubFilter = null;
+    let restaurantSort = 'recent'; // 'recent' | 'rating' | 'name'
+    let searchQuery = '';
+    let expandedCategoriesCardIds = new Set();
+
+    // Dish Tab State
+    let dishFilter = 'all'; // 'all' | 'fav' | 'yes' | 'maybe' | 'no'
+
+    // Detail Modal State
+    let editingRestaurant = null;
+    let isNewRestaurant = false;
+    let isMasterDataUnlocked = false;
+
+    // Speech Recognition State
+    let activeRecognition = null;
+    let activeMicBtn = null;
+
+    // P2P / Gruppen-Sync State
+    let p2pConfig = {
+      roomId: '',
+      keyB64: '',
+      deviceId: '',
+      paired: false,
+      lastSyncAt: null
+    };
+    let activePeer = null;
+    let activeBroadcast = null;
+    let p2pSyncTimer = null;
+    let isSandboxWebSocketBlocked = false;
+
+    // ==================== INITIALISIERUNG ====================
+    window.addEventListener('unhandledrejection', (event) => {
+      const msg = String(event.reason || '');
+      if (msg.includes('SecurityError') || msg.includes('WebSocket') || msg.includes('peerjs')) {
+        event.preventDefault();
+        markSandboxWebSocketBlocked();
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadDataFromStorage();
+      await initP2PConfig();
+      renderRestaurantsList();
+      renderDishesTab();
+      renderP2PSettingsUI();
+      lucide.createIcons();
+
+      // Klick außerhalb schließt das Drei-Punkte-Menü
+      document.addEventListener('click', (e) => {
+        const wrapper = document.getElementById('detail-more-wrapper');
+        const menu = document.getElementById('detail-more-menu');
+        if (wrapper && menu && !wrapper.contains(e.target)) {
+          menu.classList.add('hidden');
+        }
+      });
+
+      // Automatische P2P-Synchronisation beim Öffnen der App
+      setTimeout(() => {
+        triggerP2PSync(false);
+      }, 400);
+    });
+
+    function loadDataFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          restaurants = Array.isArray(parsed) ? parsed : [];
+        } else {
+          restaurants = JSON.parse(JSON.stringify(DEMO_DATA));
+          saveDataToStorage();
+        }
+      } catch (e) {
+        console.error('Fehler beim Laden aus localStorage:', e);
+        restaurants = JSON.parse(JSON.stringify(DEMO_DATA));
+      }
+
+      try {
+        const rawTomb = localStorage.getItem(TOMBSTONES_KEY);
+        deletedTombstones = rawTomb ? JSON.parse(rawTomb) : {};
+      } catch (e) {
+        deletedTombstones = {};
+      }
+    }
+
+    function saveDataToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(restaurants));
+        localStorage.setItem(TOMBSTONES_KEY, JSON.stringify(deletedTombstones));
+      } catch (e) {
+        showToast('Speicher voll oder blockiert. Bitte Backup herunterladen!', 'error');
+      }
+    }
+
+    function generateId(prefix = 'id') {
+      return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatDateDE(isoDate) {
+      if (!isoDate) return 'Unbekanntes Datum';
+      const parts = isoDate.split('T')[0].split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}.${parts[1]}.${parts[0]}`;
+    }
+
+    // ==================== NAVIGATION & TABS ====================
+    function switchTab(tabName) {
+      currentTab = tabName;
+      const tabs = ['restaurants', 'dishes', 'settings'];
+      tabs.forEach(t => {
+        const section = document.getElementById(`tab-${t}`);
+        const navBtn = document.getElementById(`nav-${t}`);
+        if (section) {
+          if (t === tabName) {
+            section.classList.remove('hidden');
+          } else {
+            section.classList.add('hidden');
+          }
+        }
+        if (navBtn) {
+          if (t === tabName) {
+            navBtn.classList.remove('text-stone-400', 'font-medium');
+            navBtn.classList.add('text-terracotta-600', 'font-semibold');
+          } else {
+            navBtn.classList.add('text-stone-400', 'font-medium');
+            navBtn.classList.remove('text-terracotta-600', 'font-semibold');
+          }
+        }
+      });
+
+      if (tabName === 'restaurants') renderRestaurantsList();
+      if (tabName === 'dishes') renderDishesTab();
+      if (tabName === 'settings') renderP2PSettingsUI();
+      lucide.createIcons();
+    }
+
+    // ==================== TOAST & CONFIRM MODALS ====================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-900 text-white border-emerald-700',
+        error: 'bg-rose-900 text-white border-rose-700',
+        info: 'bg-stone-900 text-white border-stone-700'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl border text-xs font-semibold flex items-center justify-between gap-3 transition-all duration-300 ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function openConfirmModal({ title, message, okText = 'Bestätigen', onConfirm }) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title || 'Bist du sicher?';
+      document.getElementById('confirm-message').textContent = message || '';
+      const okBtn = document.getElementById('confirm-ok-btn');
+      const cancelBtn = document.getElementById('confirm-cancel-btn');
+      okBtn.textContent = okText;
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+      };
+
+      cancelBtn.onclick = cleanup;
+      okBtn.onclick = () => {
+        cleanup();
+        if (typeof onConfirm === 'function') onConfirm();
+      };
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    // ==================== LIGHTBOX ====================
+    function openLightbox(src, caption = 'Foto-Vorschau') {
+      const modal = document.getElementById('lightbox-modal');
+      document.getElementById('lightbox-img').src = src;
+      document.getElementById('lightbox-caption').textContent = caption;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeLightbox() {
+      const modal = document.getElementById('lightbox-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      document.getElementById('lightbox-img').src = '';
+    }
+
+    // ==================== TAB 1: RESTAURANTS LISTE & FILTER ====================
+    function handleSearch(val) {
+      searchQuery = (val || '').trim().toLowerCase();
+      const clearBtn = document.getElementById('clear-search-btn');
+      if (clearBtn) {
+        clearBtn.classList.toggle('hidden', searchQuery.length === 0);
+      }
+      renderRestaurantsList();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('search-input');
+      if (input) input.value = '';
+      handleSearch('');
+    }
+
+    function setRestaurantFilter(filter) {
+      restaurantFilter = filter;
+      selectedSubFilter = null;
+      document.querySelectorAll('.filter-chip').forEach(btn => {
+        const isActive = btn.dataset.filter === filter;
+        btn.className = isActive
+          ? 'filter-chip px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition bg-stone-900 text-white shadow-xs'
+          : 'filter-chip px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition bg-white text-stone-600 border border-cream-300 hover:bg-cream-100';
+      });
+      renderSubFilterChips();
+      renderRestaurantsList();
+    }
+
+    function renderSubFilterChips() {
+      const container = document.getElementById('subfilter-container');
+      if (!container) return;
+
+      if (restaurantFilter !== 'category' && restaurantFilter !== 'city') {
+        container.classList.add('hidden');
+        container.innerHTML = '';
+        return;
+      }
+
+      let items = [];
+      if (restaurantFilter === 'category') {
+        const set = new Set();
+        restaurants.forEach(r => (r.categories || []).forEach(c => set.add(c)));
+        items = Array.from(set).sort((a, b) => a.localeCompare(b, 'de'));
+      } else if (restaurantFilter === 'city') {
+        const set = new Set();
+        restaurants.forEach(r => {
+          if (r.city && r.city.trim()) set.add(r.city.trim());
+        });
+        items = Array.from(set).sort((a, b) => a.localeCompare(b, 'de'));
+      }
+
+      if (items.length === 0) {
+        container.classList.add('hidden');
+        return;
+      }
+
+      if (!selectedSubFilter || !items.includes(selectedSubFilter)) {
+        selectedSubFilter = items[0];
+      }
+
+      container.classList.remove('hidden');
+      container.innerHTML = items.map(item => {
+        const active = item === selectedSubFilter;
+        return `
+          <button onclick="selectSubFilter('${escapeHtml(item)}')" class="px-3 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap transition ${
+            active
+              ? 'bg-terracotta-500 text-white shadow-xs'
+              : 'bg-white text-stone-600 border border-cream-300 hover:bg-cream-100'
+          }">
+            ${escapeHtml(item)}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectSubFilter(val) {
+      selectedSubFilter = val;
+      renderSubFilterChips();
+      renderRestaurantsList();
+    }
+
+    function setRestaurantSort(sortVal) {
+      restaurantSort = sortVal;
+      renderRestaurantsList();
+    }
+
+    function getLatestVisitDate(r) {
+      if (!r.visits || r.visits.length === 0) return r.createdAt || '1970-01-01';
+      return r.visits.reduce((latest, v) => (v.date > latest ? v.date : latest), '1970-01-01');
+    }
+
+    function toggleCardFavorite(event, id) {
+      event.stopPropagation();
+      const rest = restaurants.find(r => r.id === id);
+      if (!rest) return;
+      rest.isFavorite = !rest.isFavorite;
+      rest.updatedAt = new Date().toISOString();
+      saveDataToStorage();
+      renderRestaurantsList();
+    }
+
+    function setCardRating(event, id, rating) {
+      event.stopPropagation();
+      const rest = restaurants.find(r => r.id === id);
+      if (!rest) return;
+      rest.rating = rating;
+      rest.updatedAt = new Date().toISOString();
+      saveDataToStorage();
+      renderRestaurantsList();
+    }
+
+    function toggleCardCategoriesExpand(event, id) {
+      event.stopPropagation();
+      if (expandedCategoriesCardIds.has(id)) {
+        expandedCategoriesCardIds.delete(id);
+      } else {
+        expandedCategoriesCardIds.add(id);
+      }
+      renderRestaurantsList();
+    }
+
+    function renderRestaurantsList() {
+      const container = document.getElementById('restaurants-list');
+      if (!container) return;
+
+      let filtered = restaurants.filter(r => {
+        if (restaurantFilter === 'favorites' && !r.isFavorite) return false;
+        if (restaurantFilter === 'category' && selectedSubFilter) {
+          if (!(r.categories || []).includes(selectedSubFilter)) return false;
+        }
+        if (restaurantFilter === 'city' && selectedSubFilter) {
+          if ((r.city || '').trim() !== selectedSubFilter) return false;
+        }
+        if (searchQuery) {
+          const dishNames = (r.visits || []).flatMap(v => (v.dishes || []).map(d => `${d.name} ${d.notes || ''}`)).join(' ');
+          const haystack = `${r.name} ${r.city || ''} ${r.street || ''} ${r.notes || ''} ${(r.categories || []).join(' ')} ${dishNames}`.toLowerCase();
+          if (!haystack.includes(searchQuery)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (restaurantSort === 'rating') {
+          return (b.rating || 0) - (a.rating || 0) || a.name.localeCompare(b.name, 'de');
+        }
+        if (restaurantSort === 'name') {
+          return a.name.localeCompare(b.name, 'de');
+        }
+        return getLatestVisitDate(b).localeCompare(getLatestVisitDate(a));
+      });
+
+      const totalVisits = restaurants.reduce((sum, r) => sum + (r.visits ? r.visits.length : 0), 0);
+      const countLbl = document.getElementById('restaurant-count-label');
+      const visitsLbl = document.getElementById('total-visits-label');
+      if (countLbl) countLbl.textContent = `${filtered.length} ${filtered.length === 1 ? 'Restaurant' : 'Restaurants'}`;
+      if (visitsLbl) visitsLbl.textContent = `${totalVisits} ${totalVisits === 1 ? 'Besuch' : 'Besuche'} gesamt`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full bg-white rounded-2xl p-8 border border-cream-200 text-center space-y-3">
+            <div class="w-12 h-12 rounded-2xl bg-cream-100 text-stone-400 flex items-center justify-center mx-auto">
+              <i data-lucide="utensils" class="w-6 h-6"></i>
+            </div>
+            <h3 class="font-display font-bold text-base text-stone-800">Keine Restaurants gefunden</h3>
+            <p class="text-xs text-stone-500 max-w-sm mx-auto">Passe deine Filter oder Suche an oder füge oben rechts dein erstes Restaurant hinzu.</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      container.innerHTML = filtered.map(r => {
+        const visitsCount = (r.visits || []).length;
+        const latestDate = visitsCount > 0 ? formatDateDE(getLatestVisitDate(r)) : 'Noch kein Besuch';
+        const allDishes = (r.visits || []).flatMap(v => v.dishes || []);
+        const topDishes = allDishes.filter(d => d.isFavorite || d.reorder === 'yes').slice(0, 2);
+
+        const cats = r.categories || [];
+        const isExpanded = expandedCategoriesCardIds.has(r.id);
+        const visibleCats = isExpanded ? cats : cats.slice(0, 2);
+        const hiddenCount = cats.length - visibleCats.length;
+
+        const starsHtml = [1, 2, 3, 4, 5].map(star => {
+          const filled = star <= (r.rating || 0);
+          return `
+            <button type="button" onclick="setCardRating(event, '${r.id}', ${star})" class="p-0.5 hover:scale-110 transition" title="${star} Sterne">
+              <svg class="w-4 h-4 ${filled ? 'text-amberwarm-500 fill-amberwarm-500' : 'text-stone-300 fill-stone-200'}" viewBox="0 0 24 24">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+              </svg>
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <article onclick="openRestaurantDetail('${r.id}')" class="bg-white rounded-2xl p-4 border border-cream-200 hover:border-terracotta-300 shadow-xs hover:shadow-md transition cursor-pointer flex flex-col justify-between gap-3">
+            <div class="space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <h3 class="font-display font-bold text-base text-stone-900 truncate">${escapeHtml(r.name)}</h3>
+                  <p class="text-xs text-stone-500 flex items-center gap-1 mt-0.5 truncate">
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5 text-terracotta-500 shrink-0"></i>
+                    <span>${escapeHtml([r.city, r.street].filter(Boolean).join(' · ') || 'Kein Ort hinterlegt')}</span>
+                  </p>
+                  <p class="text-[11px] text-stone-500 flex items-center gap-1.5 mt-1">
+                    <i data-lucide="calendar-check" class="w-3.5 h-3.5 text-stone-400 shrink-0"></i>
+                    <span><strong class="text-stone-700">${visitsCount} ${visitsCount === 1 ? 'Besuch' : 'Besuche'}</strong> · Letzter Besuch: <strong class="text-stone-700">${latestDate}</strong></span>
+                  </p>
+                </div>
+                <button type="button" onclick="toggleCardFavorite(event, '${r.id}')" class="p-2 rounded-xl ${r.isFavorite ? 'bg-rose-50 text-rose-500' : 'bg-cream-50 text-stone-400 hover:text-rose-400'} transition shrink-0" title="Favorit umschalten">
+                  <i data-lucide="heart" class="w-4 h-4 ${r.isFavorite ? 'fill-rose-500' : ''}"></i>
+                </button>
+              </div>
+
+              <!-- Sterne -->
+              <div class="flex items-center gap-0.5">${starsHtml}</div>
+
+              <!-- Kategorien -->
+              ${cats.length > 0 ? `
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${visibleCats.map(c => `<span class="px-2.5 py-0.5 rounded-lg bg-cream-100 text-stone-700 text-[11px] font-medium border border-cream-200">${escapeHtml(c)}</span>`).join('')}
+                  ${hiddenCount > 0 ? `
+                    <button type="button" onclick="toggleCardCategoriesExpand(event, '${r.id}')" class="px-2 py-0.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[11px] font-bold transition">+${hiddenCount}</button>
+                  ` : (isExpanded && cats.length > 2 ? `
+                    <button type="button" onclick="toggleCardCategoriesExpand(event, '${r.id}')" class="px-2 py-0.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[11px] font-bold transition">−</button>
+                  ` : '')}
+                </div>
+              ` : ''}
+
+              <!-- Highlight-Gerichte -->
+              ${topDishes.length > 0 ? `
+                <div class="bg-cream-50 rounded-xl px-3 py-2 border border-cream-200/80 space-y-1">
+                  ${topDishes.map(d => `
+                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                      <span class="font-medium text-stone-700 truncate">🍽️ ${escapeHtml(d.name)}</span>
+                      <span class="text-emerald-700 font-semibold shrink-0">Empfehlung</span>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    // ==================== TAB 2: GERICHTE & FAVORITEN ====================
+    function setDishFilter(filter) {
+      dishFilter = filter;
+      document.querySelectorAll('.dish-filter-chip').forEach(btn => {
+        const active = btn.dataset.dishFilter === filter;
+        if (active) {
+          btn.className = 'dish-filter-chip px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap bg-stone-900 text-white shadow-xs';
+        } else {
+          const map = {
+            all: 'bg-cream-100 text-stone-700 hover:bg-cream-200',
+            fav: 'bg-cream-100 text-stone-700 hover:bg-cream-200',
+            yes: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+            maybe: 'bg-amber-50 text-amber-700 border border-amber-200',
+            no: 'bg-rose-50 text-rose-700 border border-rose-200'
+          };
+          btn.className = `dish-filter-chip px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap ${map[btn.dataset.dishFilter] || map.all}`;
+        }
+      });
+      renderDishesTab();
+    }
+
+    function renderDishesTab() {
+      const container = document.getElementById('dishes-list');
+      if (!container) return;
+
+      const query = (document.getElementById('dish-search-input')?.value || '').trim().toLowerCase();
+      const allItems = [];
+
+      restaurants.forEach(r => {
+        (r.visits || []).forEach(v => {
+          (v.dishes || []).forEach(d => {
+            if (!d.name || !d.name.trim()) return;
+            allItems.push({
+              dish: d,
+              visitDate: v.date,
+              restaurantId: r.id,
+              restaurantName: r.name,
+              restaurantCity: r.city
+            });
+          });
+        });
+      });
+
+      const filtered = allItems.filter(item => {
+        const { dish, restaurantName, restaurantCity } = item;
+        if (dishFilter === 'fav' && !dish.isFavorite) return false;
+        if (dishFilter === 'yes' && dish.reorder !== 'yes') return false;
+        if (dishFilter === 'maybe' && dish.reorder !== 'maybe') return false;
+        if (dishFilter === 'no' && dish.reorder !== 'no') return false;
+        if (query) {
+          const hay = `${dish.name} ${dish.notes || ''} ${restaurantName} ${restaurantCity || ''}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => (b.visitDate || '').localeCompare(a.visitDate || ''));
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-8 border border-cream-200 text-center space-y-2">
+            <p class="font-display font-bold text-sm text-stone-800">Keine Gerichte gefunden</p>
+            <p class="text-xs text-stone-500">Füge bei einem Restaurant-Besuch Speisen oder Getränke hinzu, um sie hier wiederzufinden.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const reorderBadges = {
+        yes: '<span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">Nochmal: Ja</span>',
+        maybe: '<span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">Nochmal: Vielleicht</span>',
+        no: '<span class="px-2 py-0.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-semibold">Nochmal: Nein</span>'
+      };
+
+      container.innerHTML = filtered.map(item => `
+        <div onclick="openRestaurantDetail('${item.restaurantId}')" class="bg-white rounded-2xl p-4 border border-cream-200 hover:border-terracotta-300 shadow-xs transition cursor-pointer flex items-start justify-between gap-3">
+          <div class="min-w-0 space-y-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              ${item.dish.isFavorite ? '<span class="text-amber-500 text-sm">★</span>' : ''}
+              <h4 class="font-display font-bold text-sm text-stone-900">${escapeHtml(item.dish.name)}</h4>
+              ${reorderBadges[item.dish.reorder] || ''}
+            </div>
+            ${item.dish.notes ? `<p class="text-xs text-stone-600">${escapeHtml(item.dish.notes)}</p>` : ''}
+            <p class="text-[11px] text-stone-400 pt-0.5">
+              Bei <strong class="text-stone-600">${escapeHtml(item.restaurantName)}</strong>${item.restaurantCity ? ` (${escapeHtml(item.restaurantCity)})` : ''} · ${formatDateDE(item.visitDate)}
+            </p>
+          </div>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-stone-400 shrink-0 mt-1"></i>
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    // ==================== DETAIL / EDIT MODAL STEUERUNG ====================
+    function openNewRestaurantModal() {
+      isNewRestaurant = true;
+      isMasterDataUnlocked = true;
+      const nowIso = new Date().toISOString();
+      editingRestaurant = {
+        id: generateId('rest'),
+        name: '',
+        street: '',
+        city: '',
+        state: '',
+        country: 'Deutschland',
+        coords: '',
+        categories: [],
+        notes: '',
+        isFavorite: false,
+        rating: 0,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        visits: [
+          {
+            id: generateId('visit'),
+            date: nowIso.split('T')[0],
+            notes: '',
+            photos: [],
+            updatedAt: nowIso,
+            dishes: []
+          }
+        ]
+      };
+      renderDetailModal();
+    }
+
+    function openRestaurantDetail(id) {
+      const found = restaurants.find(r => r.id === id);
+      if (!found) return;
+      isNewRestaurant = false;
+      isMasterDataUnlocked = false;
+      editingRestaurant = JSON.parse(JSON.stringify(found));
+      renderDetailModal();
+    }
+
+    function closeRestaurantDetail() {
+      stopActiveDictation();
+      const modal = document.getElementById('restaurant-detail-modal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+      const moreMenu = document.getElementById('detail-more-menu');
+      if (moreMenu) moreMenu.classList.add('hidden');
+      editingRestaurant = null;
+      isNewRestaurant = false;
+      isMasterDataUnlocked = false;
+    }
+
+    function toggleDetailMoreMenu() {
+      const menu = document.getElementById('detail-more-menu');
+      if (menu) menu.classList.toggle('hidden');
+    }
+
+    function enableMasterDataEditing() {
+      const menu = document.getElementById('detail-more-menu');
+      if (menu) menu.classList.add('hidden');
+      isMasterDataUnlocked = true;
+      updateMasterDataLockUI();
+      showToast('Stammdaten zur Bearbeitung freigeschaltet.', 'info');
+    }
+
+    function updateMasterDataLockUI() {
+      const roCard = document.getElementById('master-data-readonly-card');
+      const editCard = document.getElementById('master-data-edit-card');
+      const editMenuBtn = document.getElementById('menu-edit-master-btn');
+
+      if (isNewRestaurant || isMasterDataUnlocked) {
+        if (roCard) roCard.classList.add('hidden');
+        if (editCard) editCard.classList.remove('hidden');
+        if (editMenuBtn) editMenuBtn.classList.add('hidden');
+      } else {
+        renderMasterDataReadOnlyCard();
+        if (roCard) roCard.classList.remove('hidden');
+        if (editCard) editCard.classList.add('hidden');
+        if (editMenuBtn) editMenuBtn.classList.remove('hidden');
+      }
+      lucide.createIcons();
+    }
+
+    function renderMasterDataReadOnlyCard() {
+      if (!editingRestaurant) return;
+      document.getElementById('ro-name').textContent = editingRestaurant.name || 'Unbenanntes Restaurant';
+
+      // Sterne in der Leseansicht
+      const roStars = document.getElementById('ro-stars');
+      roStars.innerHTML = [1, 2, 3, 4, 5].map(star => {
+        const filled = star <= (editingRestaurant.rating || 0);
+        return `
+          <svg class="w-4 h-4 ${filled ? 'text-amberwarm-500 fill-amberwarm-500' : 'text-stone-300 fill-stone-200'}" viewBox="0 0 24 24">
+            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+          </svg>
+        `;
+      }).join('') + `<span class="text-xs font-semibold text-stone-500 ml-1.5">${editingRestaurant.rating || 0} / 5</span>`;
+
+      // Kategorien
+      const roCats = document.getElementById('ro-categories');
+      const cats = editingRestaurant.categories || [];
+      roCats.innerHTML = cats.length > 0
+        ? cats.map(c => `<span class="px-2.5 py-0.5 rounded-lg bg-cream-100 text-stone-700 text-[11px] font-medium border border-cream-200">${escapeHtml(c)}</span>`).join('')
+        : `<span class="text-[11px] text-stone-400 italic">Keine Kategorien hinterlegt</span>`;
+
+      // Adresse
+      const addrParts = [editingRestaurant.street, editingRestaurant.city, editingRestaurant.state, editingRestaurant.country].filter(Boolean);
+      document.getElementById('ro-address-text').textContent = addrParts.length > 0 ? addrParts.join(', ') : 'Keine Adresse hinterlegt';
+
+      // Notizen
+      const roNotes = document.getElementById('ro-notes-box');
+      if (editingRestaurant.notes && editingRestaurant.notes.trim()) {
+        roNotes.textContent = editingRestaurant.notes;
+        roNotes.classList.remove('hidden');
+      } else {
+        roNotes.classList.add('hidden');
+      }
+
+      updateDetailFavoriteUI();
+    }
+
+    function renderDetailModal() {
+      const modal = document.getElementById('restaurant-detail-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('detail-modal-scroll').scrollTop = 0;
+
+      document.getElementById('detail-modal-title').textContent = isNewRestaurant
+        ? 'Neues Restaurant'
+        : (editingRestaurant.name || 'Restaurant Details');
+
+      document.getElementById('edit-name').value = editingRestaurant.name || '';
+      document.getElementById('edit-street').value = editingRestaurant.street || '';
+      document.getElementById('edit-city').value = editingRestaurant.city || '';
+      document.getElementById('edit-state').value = editingRestaurant.state || '';
+      document.getElementById('edit-country').value = editingRestaurant.country || '';
+      document.getElementById('edit-coords').value = editingRestaurant.coords || '';
+      document.getElementById('edit-notes').value = editingRestaurant.notes || '';
+
+      const deleteSec = document.getElementById('delete-restaurant-section');
+      if (deleteSec) deleteSec.style.display = isNewRestaurant ? 'none' : 'flex';
+
+      const moreWrapper = document.getElementById('detail-more-wrapper');
+      if (moreWrapper) moreWrapper.style.display = isNewRestaurant ? 'none' : 'block';
+
+      const moreMenu = document.getElementById('detail-more-menu');
+      if (moreMenu) moreMenu.classList.add('hidden');
+
+      updateDetailFavoriteUI();
+      renderDetailStars();
+      renderDetailCategories();
+      renderVisitsEditor();
+      updateMasterDataLockUI();
+      lucide.createIcons();
+    }
+
+    function syncFormFieldsToEditingObject() {
+      if (!editingRestaurant) return;
+      if (!isMasterDataUnlocked && !isNewRestaurant) return;
+      editingRestaurant.name = document.getElementById('edit-name').value.trim();
+      editingRestaurant.street = document.getElementById('edit-street').value.trim();
+      editingRestaurant.city = document.getElementById('edit-city').value.trim();
+      editingRestaurant.state = document.getElementById('edit-state').value.trim();
+      editingRestaurant.country = document.getElementById('edit-country').value.trim();
+      editingRestaurant.coords = document.getElementById('edit-coords').value.trim();
+      editingRestaurant.notes = document.getElementById('edit-notes').value.trim();
+    }
+
+    function toggleDetailFavorite() {
+      editingRestaurant.isFavorite = !editingRestaurant.isFavorite;
+      updateDetailFavoriteUI();
+    }
+
+    function updateDetailFavoriteUI() {
+      const btn = document.getElementById('detail-fav-btn');
+      const roBtn = document.getElementById('ro-fav-btn');
+      const activeCls = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 text-xs font-semibold transition shrink-0';
+      const inactiveCls = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cream-50 border border-cream-300 text-stone-600 text-xs font-semibold transition shrink-0';
+      if (btn) btn.className = editingRestaurant.isFavorite ? activeCls : inactiveCls;
+      if (roBtn) roBtn.className = editingRestaurant.isFavorite ? activeCls : inactiveCls;
+    }
+
+    function renderDetailStars() {
+      const container = document.getElementById('detail-stars-container');
+      if (!container || !editingRestaurant) return;
+      container.innerHTML = [1, 2, 3, 4, 5].map(star => {
+        const filled = star <= (editingRestaurant.rating || 0);
+        return `
+          <button type="button" onclick="setDetailRating(${star})" class="p-1.5 rounded-xl hover:bg-cream-100 transition">
+            <svg class="w-7 h-7 ${filled ? 'text-amberwarm-500 fill-amberwarm-500' : 'text-stone-300 fill-stone-200'}" viewBox="0 0 24 24">
+              <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+            </svg>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function setDetailRating(rating) {
+      editingRestaurant.rating = rating;
+      renderDetailStars();
+    }
+
+    function renderDetailCategories() {
+      const container = document.getElementById('detail-categories-chips');
+      if (!container || !editingRestaurant) return;
+      const selected = new Set(editingRestaurant.categories || []);
+      const allCats = Array.from(new Set([...DEFAULT_CATEGORIES, ...selected]));
+
+      container.innerHTML = allCats.map(cat => {
+        const active = selected.has(cat);
+        return `
+          <button type="button" onclick="toggleDetailCategory('${escapeHtml(cat)}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${
+            active
+              ? 'bg-terracotta-500 text-white shadow-xs'
+              : 'bg-cream-100 text-stone-600 hover:bg-cream-200 border border-cream-200'
+          }">
+            ${active ? '✓ ' : ''}${escapeHtml(cat)}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleDetailCategory(cat) {
+      const set = new Set(editingRestaurant.categories || []);
+      if (set.has(cat)) set.delete(cat);
+      else set.add(cat);
+      editingRestaurant.categories = Array.from(set);
+      renderDetailCategories();
+    }
+
+    function addCustomCategory() {
+      const input = document.getElementById('new-category-input');
+      const val = (input.value || '').trim();
+      if (!val) return;
+      const set = new Set(editingRestaurant.categories || []);
+      set.add(val);
+      editingRestaurant.categories = Array.from(set);
+      input.value = '';
+      renderDetailCategories();
+    }
+
+    // ==================== BESUCHE & GERICHTE EDITOR ====================
+    function addNewVisit() {
+      if (!editingRestaurant) return;
+      const nowIso = new Date().toISOString();
+      editingRestaurant.visits = editingRestaurant.visits || [];
+      editingRestaurant.visits.unshift({
+        id: generateId('visit'),
+        date: nowIso.split('T')[0],
+        notes: '',
+        photos: [],
+        updatedAt: nowIso,
+        dishes: []
+      });
+      renderVisitsEditor();
+      showToast('Neuer Besuch hinzugefügt.', 'info');
+    }
+
+    function removeVisit(visitIdx) {
+      openConfirmModal({
+        title: 'Besuch entfernen?',
+        message: 'Möchtest du diesen Besuch inklusive aller eingetragenen Gerichte und Fotos löschen?',
+        okText: 'Besuch löschen',
+        onConfirm: () => {
+          editingRestaurant.visits.splice(visitIdx, 1);
+          renderVisitsEditor();
+        }
+      });
+    }
+
+    function updateVisitField(visitIdx, field, val) {
+      const v = editingRestaurant.visits[visitIdx];
+      if (!v) return;
+      v[field] = val;
+      v.updatedAt = new Date().toISOString();
+    }
+
+    function addDishToVisit(visitIdx) {
+      const v = editingRestaurant.visits[visitIdx];
+      if (!v) return;
+      v.dishes = v.dishes || [];
+      v.dishes.push({
+        id: generateId('dish'),
+        name: '',
+        notes: '',
+        isFavorite: false,
+        reorder: 'yes'
+      });
+      v.updatedAt = new Date().toISOString();
+      renderVisitsEditor();
+    }
+
+    function removeDishFromVisit(visitIdx, dishIdx) {
+      const v = editingRestaurant.visits[visitIdx];
+      if (!v) return;
+      v.dishes.splice(dishIdx, 1);
+      v.updatedAt = new Date().toISOString();
+      renderVisitsEditor();
+    }
+
+    function updateDishField(visitIdx, dishIdx, field, val) {
+      const d = editingRestaurant.visits[visitIdx]?.dishes[dishIdx];
+      if (!d) return;
+      d[field] = val;
+      editingRestaurant.visits[visitIdx].updatedAt = new Date().toISOString();
+      if (field === 'isFavorite' || field === 'reorder') {
+        renderVisitsEditor();
+      }
+    }
+
+    function handleVisitPhotoUpload(visitIdx, event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxDim = 900;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const compressed = canvas.toDataURL('image/jpeg', 0.72);
+            editingRestaurant.visits[visitIdx].photos = editingRestaurant.visits[visitIdx].photos || [];
+            editingRestaurant.visits[visitIdx].photos.push(compressed);
+            editingRestaurant.visits[visitIdx].updatedAt = new Date().toISOString();
+            renderVisitsEditor();
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function removeVisitPhoto(visitIdx, photoIdx) {
+      editingRestaurant.visits[visitIdx].photos.splice(photoIdx, 1);
+      editingRestaurant.visits[visitIdx].updatedAt = new Date().toISOString();
+      renderVisitsEditor();
+    }
+
+    function renderVisitsEditor() {
+      const container = document.getElementById('visits-container');
+      const badge = document.getElementById('visits-count-badge');
+      if (!container || !editingRestaurant) return;
+
+      const visits = editingRestaurant.visits || [];
+      if (badge) badge.textContent = visits.length;
+
+      if (visits.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-6 border border-cream-200 text-center text-xs text-stone-500">
+            Noch keine Besuche eingetragen. Klicke oben rechts auf <strong>„+ Besuch hinzufügen“</strong>.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = visits.map((v, vIdx) => `
+        <div class="bg-white rounded-2xl p-4 sm:p-5 border border-cream-200 shadow-xs space-y-4">
+          <div class="flex items-center justify-between gap-2 pb-2 border-b border-cream-200">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-terracotta-50 text-terracotta-700 font-bold text-xs flex items-center justify-center">${visits.length - vIdx}</span>
+              <input
+                type="date"
+                value="${escapeHtml(v.date || '')}"
+                onchange="updateVisitField(${vIdx}, 'date', this.value)"
+                class="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-xl text-xs font-semibold text-stone-800"
+              />
+            </div>
+            <button type="button" onclick="removeVisit(${vIdx})" class="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Besuch löschen">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <!-- Notiz zum Besuch -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-[11px] font-semibold text-stone-600">Eindrücke & Notizen zum Besuch</label>
+              <button type="button" onclick="startDictation('visit-note-${vIdx}', this)" class="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-cream-100 hover:bg-cream-200 text-stone-600 text-[10px] font-medium">
+                <i data-lucide="mic" class="w-3 h-3"></i> Diktieren
+              </button>
+            </div>
+            <textarea
+              id="visit-note-${vIdx}"
+              rows="2"
+              oninput="updateVisitField(${vIdx}, 'notes', this.value)"
+              placeholder="Wie war der Service, die Wartezeit oder das Ambiente?"
+              class="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-terracotta-500/40"
+            >${escapeHtml(v.notes || '')}</textarea>
+          </div>
+
+          <!-- Gerichte & Getränke -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-stone-800">Bestellte Gerichte & Getränke (${(v.dishes || []).length})</span>
+              <button type="button" onclick="addDishToVisit(${vIdx})" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-terracotta-50 hover:bg-terracotta-100 text-terracotta-700 text-xs font-semibold transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Gericht
+              </button>
+            </div>
+
+            <div class="space-y-2.5">
+              ${(v.dishes || []).map((d, dIdx) => `
+                <div class="bg-cream-50 rounded-xl p-3 border border-cream-200 space-y-2.5">
+                  <div class="flex items-center gap-2">
+                    <button type="button" onclick="updateDishField(${vIdx}, ${dIdx}, 'isFavorite', ${!d.isFavorite})" class="p-1.5 rounded-lg ${d.isFavorite ? 'bg-amber-100 text-amber-600' : 'bg-white text-stone-400 border border-cream-300'}" title="Gericht als Favorit markieren">
+                      <i data-lucide="star" class="w-3.5 h-3.5 ${d.isFavorite ? 'fill-amber-500' : ''}"></i>
+                    </button>
+                    <input
+                      type="text"
+                      id="dish-name-${vIdx}-${dIdx}"
+                      value="${escapeHtml(d.name || '')}"
+                      oninput="updateDishField(${vIdx}, ${dIdx}, 'name', this.value)"
+                      placeholder="Name des Gerichts oder Getränks..."
+                      class="flex-1 px-2.5 py-1.5 bg-white border border-cream-300 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-terracotta-500/40"
+                    />
+                    <button type="button" onclick="startDictation('dish-name-${vIdx}-${dIdx}', this)" class="p-1.5 rounded-lg bg-white border border-cream-300 text-stone-500 hover:text-stone-800" title="Gericht einsprechen">
+                      <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button type="button" onclick="removeDishFromVisit(${vIdx}, ${dIdx})" class="p-1.5 rounded-lg text-stone-400 hover:text-rose-600">
+                      <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value="${escapeHtml(d.notes || '')}"
+                    oninput="updateDishField(${vIdx}, ${dIdx}, 'notes', this.value)"
+                    placeholder="Geschmack, Portionsgröße, Preis..."
+                    class="w-full px-2.5 py-1.5 bg-white border border-cream-300 rounded-lg text-[11px] focus:outline-none focus:ring-2 focus:ring-terracotta-500/40"
+                  />
+
+                  <div class="flex items-center justify-between flex-wrap gap-2 pt-0.5">
+                    <span class="text-[11px] font-semibold text-stone-500">Nochmal bestellen?</span>
+                    <div class="flex items-center gap-1">
+                      <button type="button" onclick="updateDishField(${vIdx}, ${dIdx}, 'reorder', 'yes')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${d.reorder === 'yes' ? 'bg-emerald-600 text-white' : 'bg-white text-stone-600 border border-cream-300'}">Ja</button>
+                      <button type="button" onclick="updateDishField(${vIdx}, ${dIdx}, 'reorder', 'maybe')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${d.reorder === 'maybe' ? 'bg-amber-500 text-white' : 'bg-white text-stone-600 border border-cream-300'}">Vielleicht</button>
+                      <button type="button" onclick="updateDishField(${vIdx}, ${dIdx}, 'reorder', 'no')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${d.reorder === 'no' ? 'bg-rose-600 text-white' : 'bg-white text-stone-600 border border-cream-300'}">Nein</button>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Fotos -->
+          <div class="pt-2 border-t border-cream-200 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-stone-800">Fotos (${(v.photos || []).length})</span>
+              <label class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-stone-700 text-xs font-semibold cursor-pointer transition">
+                <i data-lucide="camera" class="w-3.5 h-3.5 text-terracotta-600"></i>
+                <span>Foto hinzufügen</span>
+                <input type="file" accept="image/*" multiple onchange="handleVisitPhotoUpload(${vIdx}, event)" class="hidden" />
+              </label>
+            </div>
+            ${(v.photos || []).length > 0 ? `
+              <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                ${v.photos.map((src, pIdx) => `
+                  <div class="relative group aspect-square rounded-xl overflow-hidden border border-cream-300 bg-cream-100">
+                    <img src="${src}" onclick="openLightbox('${src}', '${escapeHtml(editingRestaurant.name)} (${formatDateDE(v.date)})')" class="w-full h-full object-cover cursor-pointer" />
+                    <button type="button" onclick="removeVisitPhoto(${vIdx}, ${pIdx})" class="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-rose-600 transition">
+                      <i data-lucide="x" class="w-3 h-3"></i>
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    function saveRestaurantForm() {
+      if (!editingRestaurant) return;
+      syncFormFieldsToEditingObject();
+
+      if (!editingRestaurant.name || !editingRestaurant.name.trim()) {
+        showToast('Bitte gib einen Restaurant-Namen ein.', 'error');
+        return;
+      }
+
+      editingRestaurant.updatedAt = new Date().toISOString();
+
+      if (isNewRestaurant) {
+        restaurants.unshift(editingRestaurant);
+      } else {
+        const idx = restaurants.findIndex(r => r.id === editingRestaurant.id);
+        if (idx !== -1) restaurants[idx] = editingRestaurant;
+        else restaurants.unshift(editingRestaurant);
+      }
+
+      saveDataToStorage();
+      closeRestaurantDetail();
+      renderRestaurantsList();
+      renderDishesTab();
+      showToast('Restaurant erfolgreich gespeichert!', 'success');
+    }
+
+    function confirmDeleteCurrentRestaurant() {
+      if (!editingRestaurant || isNewRestaurant) return;
+      openConfirmModal({
+        title: 'Restaurant löschen?',
+        message: `Möchtest du „${editingRestaurant.name}“ inklusive aller Besuche unwiderruflich löschen?`,
+        okText: 'Endgültig löschen',
+        onConfirm: () => {
+          const idToDelete = editingRestaurant.id;
+          restaurants = restaurants.filter(r => r.id !== idToDelete);
+          deletedTombstones[idToDelete] = new Date().toISOString();
+          saveDataToStorage();
+          closeRestaurantDetail();
+          renderRestaurantsList();
+          renderDishesTab();
+          showToast('Restaurant gelöscht.', 'info');
+        }
+      });
+    }
+
+    // ==================== GEOLOCATION & SPRACHEINGABE ====================
+    function useCurrentLocation() {
+      if (!navigator.geolocation) {
+        showToast('Standortbestimmung wird von diesem Browser nicht unterstützt.', 'error');
+        return;
+      }
+      const btn = document.getElementById('geo-btn');
+      if (btn) btn.classList.add('opacity-60');
+
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude.toFixed(5);
+          const lon = pos.coords.longitude.toFixed(5);
+          document.getElementById('edit-coords').value = `${lat}, ${lon}`;
+          try {
+            const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=de`);
+            if (resp.ok) {
+              const data = await resp.json();
+              const addr = data.address || {};
+              const street = [addr.road, addr.house_number].filter(Boolean).join(' ');
+              const city = addr.city || addr.town || addr.village || addr.municipality || '';
+              if (street) document.getElementById('edit-street').value = street;
+              if (city) document.getElementById('edit-city').value = city;
+              if (addr.state) document.getElementById('edit-state').value = addr.state;
+              if (addr.country) document.getElementById('edit-country').value = addr.country;
+            }
+            showToast('Standort übernommen!', 'success');
+          } catch (e) {
+            showToast('Koordinaten übernommen (Adresse konnte nicht aufgelöst werden).', 'info');
+          } finally {
+            if (btn) btn.classList.remove('opacity-60');
+          }
+        },
+        () => {
+          if (btn) btn.classList.remove('opacity-60');
+          showToast('Standortzugriff verweigert oder nicht verfügbar.', 'error');
+        },
+        { timeout: 8000 }
+      );
+    }
+
+    function stopActiveDictation() {
+      if (activeRecognition) {
+        try { activeRecognition.stop(); } catch (e) {}
+        activeRecognition = null;
+      }
+      if (activeMicBtn) {
+        activeMicBtn.classList.remove('mic-active');
+        activeMicBtn = null;
+      }
+    }
+
+    function startDictation(targetElementId, btnEl) {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        showToast('Spracheingabe wird in diesem Browser leider nicht unterstützt.', 'error');
+        return;
+      }
+      if (activeRecognition) {
+        stopActiveDictation();
+        return;
+      }
+      const target = document.getElementById(targetElementId);
+      if (!target) return;
+
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'de-DE';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      activeRecognition = recognition;
+      activeMicBtn = btnEl;
+      if (btnEl) btnEl.classList.add('mic-active');
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        target.value = target.value ? `${target.value} ${transcript}` : transcript;
+        target.dispatchEvent(new Event('input'));
+      };
+      recognition.onerror = () => {
+        stopActiveDictation();
+        showToast('Spracherkennung abgebrochen.', 'error');
+      };
+      recognition.onend = () => {
+        stopActiveDictation();
+      };
+      recognition.start();
+    }
+
+    // ==================== VERSCHLÜSSELTER GRUPPEN- & PARTNER-SYNC (P2P + AES-256) ====================
+    function arrayBufferToBase64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary);
+    }
+
+    function base64ToArrayBuffer(base64) {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes.buffer;
+    }
+
+    async function generateRoomKeyBase64() {
+      const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+      const raw = await crypto.subtle.exportKey('raw', key);
+      return arrayBufferToBase64(raw);
+    }
+
+    async function importRoomKey(keyB64) {
+      const raw = base64ToArrayBuffer(keyB64);
+      return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+    }
+
+    async function encryptPayload(obj, keyB64) {
+      const key = await importRoomKey(keyB64);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const encoded = new TextEncoder().encode(JSON.stringify(obj));
+      const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded);
+      return {
+        iv: arrayBufferToBase64(iv),
+        data: arrayBufferToBase64(ciphertext)
+      };
+    }
+
+    async function decryptPayload(packet, keyB64) {
+      const key = await importRoomKey(keyB64);
+      const iv = new Uint8Array(base64ToArrayBuffer(packet.iv));
+      const data = base64ToArrayBuffer(packet.data);
+      const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+      return JSON.parse(new TextDecoder().decode(decrypted));
+    }
+
+    async function initP2PConfig() {
+      try {
+        const saved = localStorage.getItem(P2P_CONFIG_KEY);
+        if (saved) {
+          p2pConfig = JSON.parse(saved);
+        }
+      } catch (e) {}
+
+      if (!p2pConfig.deviceId) {
+        p2pConfig.deviceId = generateId('dev');
+      }
+
+      // Prüfe URL-Hash auf Einladungslink (#group=... oder #pair=...)
+      const hash = window.location.hash || '';
+      const match = hash.match(/#(?:group|pair)=([^&]+)/);
+      if (match && match[1]) {
+        try {
+          const decoded = JSON.parse(decodeURIComponent(atob(match[1])));
+          if (decoded.roomId && decoded.keyB64) {
+            p2pConfig.roomId = decoded.roomId;
+            p2pConfig.keyB64 = decoded.keyB64;
+            p2pConfig.paired = true;
+            saveP2PConfig();
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+            showToast('Gruppen-Einladung erfolgreich verbunden!', 'success');
+          }
+        } catch (e) {
+          console.warn('Ungültiger Einladungslink:', e);
+        }
+      }
+
+      if (!p2pConfig.roomId || !p2pConfig.keyB64) {
+        p2pConfig.roomId = `rtgrp_${generateId('r').replace(/[^a-zA-Z0-9]/g, '')}`;
+        p2pConfig.keyB64 = await generateRoomKeyBase64();
+        saveP2PConfig();
+      }
+    }
+
+    function saveP2PConfig() {
+      try {
+        localStorage.setItem(P2P_CONFIG_KEY, JSON.stringify(p2pConfig));
+      } catch (e) {}
+    }
+
+    function buildGroupInviteUrl() {
+      const payload = btoa(encodeURIComponent(JSON.stringify({
+        roomId: p2pConfig.roomId,
+        keyB64: p2pConfig.keyB64
+      })));
+      let baseUrl = window.location.href.split('#')[0];
+      if (baseUrl.startsWith('blob:')) {
+        baseUrl = window.location.origin && window.location.origin !== 'null'
+          ? window.location.origin + '/'
+          : 'https://restaurant-tracker.app/';
+      }
+      return `${baseUrl}#group=${payload}`;
+    }
+
+    function buildGroupInviteMessage() {
+      const url = buildGroupInviteUrl();
+      return `Komm in meine Gruppe, um gemeinsam Restaurants zu bewerten, Gerichte festzuhalten und unsere Favoriten zu teilen! 🍽️✨\n\nHier beitreten:\n${url}`;
+    }
+
+    function markSandboxWebSocketBlocked() {
+      isSandboxWebSocketBlocked = true;
+      const notice = document.getElementById('p2p-sandbox-notice');
+      if (notice) notice.classList.remove('hidden');
+    }
+
+    function updateP2PStatusUI(state, title, sub) {
+      const dot = document.getElementById('p2p-status-dot');
+      const titleEl = document.getElementById('p2p-status-title');
+      const subEl = document.getElementById('p2p-status-sub');
+      const hDot = document.getElementById('header-sync-dot');
+      const hText = document.getElementById('header-sync-text');
+
+      const dotColors = {
+        idle: 'bg-stone-400',
+        syncing: 'bg-amber-500 animate-pulse',
+        synced: 'bg-emerald-500'
+      };
+      if (dot) dot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${dotColors[state] || dotColors.idle}`;
+      if (hDot) hDot.className = `w-2 h-2 rounded-full ${dotColors[state] || dotColors.idle}`;
+      if (titleEl && title) titleEl.textContent = title;
+      if (subEl && sub) subEl.textContent = sub;
+      if (hText) hText.textContent = state === 'syncing' ? 'Sync läuft...' : (state === 'synced' ? 'Synchronisiert' : 'Gruppen-Sync');
+    }
+
+    function renderP2PSettingsUI() {
+      const peerInfo = document.getElementById('p2p-peer-info');
+      if (peerInfo) {
+        const last = p2pConfig.lastSyncAt ? new Date(p2pConfig.lastSyncAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : 'Noch nie';
+        peerInfo.textContent = `Gruppenraum: ${p2pConfig.roomId.slice(0, 14)}… · Letzter Abgleich: ${last}`;
+      }
+      if (isSandboxWebSocketBlocked) {
+        markSandboxWebSocketBlocked();
+      }
+    }
+
+    function copyTextToClipboardFallback(text) {
+      const temp = document.createElement('textarea');
+      temp.value = text;
+      temp.setAttribute('readonly', '');
+      temp.style.position = 'fixed';
+      temp.style.opacity = '0';
+      document.body.appendChild(temp);
+      temp.select();
+      temp.setSelectionRange(0, 99999);
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (e) {}
+      temp.remove();
+      return ok;
+    }
+
+    function copyP2PInviteLink() {
+      const message = buildGroupInviteMessage();
+      if (copyTextToClipboardFallback(message)) {
+        showToast('Einladungstext & Gruppenlink in die Zwischenablage kopiert!', 'success');
+      } else {
+        showToast('Kopieren fehlgeschlagen. Bitte nutze „Einladung an Gruppe senden“.', 'error');
+      }
+    }
+
+    async function shareP2PInviteLink() {
+      const url = buildGroupInviteUrl();
+      const text = 'Komm in meine Gruppe, um gemeinsam Restaurants zu bewerten, Gerichte festzuhalten und unsere Favoriten zu teilen! 🍽️✨';
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: 'Restaurant Tracker – Gruppen-Einladung',
+            text,
+            url
+          });
+          return;
+        } catch (e) {}
+      }
+      copyP2PInviteLink();
+    }
+
+    function confirmUnpairP2P() {
+      openConfirmModal({
+        title: 'Gruppe verlassen & neuen Link erzeugen?',
+        message: 'Dein aktueller Gruppen-Schlüssel wird verworfen und ein neuer privater Gruppenraum erstellt.',
+        okText: 'Neuen Gruppenraum starten',
+        onConfirm: async () => {
+          closeActiveP2PSession();
+          p2pConfig.roomId = `rtgrp_${generateId('r').replace(/[^a-zA-Z0-9]/g, '')}`;
+          p2pConfig.keyB64 = await generateRoomKeyBase64();
+          p2pConfig.paired = false;
+          p2pConfig.lastSyncAt = null;
+          saveP2PConfig();
+          renderP2PSettingsUI();
+          updateP2PStatusUI('idle', 'Neuer Gruppenraum erstellt', 'Teile den neuen Einladungslink mit deiner Gruppe.');
+          showToast('Neuer Gruppenraum & Schlüssel erstellt.', 'success');
+        }
+      });
+    }
+
+    function closeActiveP2PSession() {
+      if (p2pSyncTimer) {
+        clearTimeout(p2pSyncTimer);
+        p2pSyncTimer = null;
+      }
+      if (activeBroadcast) {
+        try { activeBroadcast.close(); } catch (e) {}
+        activeBroadcast = null;
+      }
+      if (activePeer) {
+        try { activePeer.destroy(); } catch (e) {}
+        activePeer = null;
+      }
+    }
+
+    async function mergeSyncedData(remotePayload) {
+      if (!remotePayload || !Array.isArray(remotePayload.restaurants)) return false;
+      let changed = false;
+
+      const remoteTombs = remotePayload.tombstones || {};
+      Object.keys(remoteTombs).forEach(id => {
+        if (!deletedTombstones[id] || remoteTombs[id] > deletedTombstones[id]) {
+          deletedTombstones[id] = remoteTombs[id];
+        }
+      });
+
+      const localMap = new Map(restaurants.map(r => [r.id, r]));
+
+      remotePayload.restaurants.forEach(remRest => {
+        const tombTime = deletedTombstones[remRest.id];
+        if (tombTime && tombTime >= (remRest.updatedAt || '')) return;
+
+        const locRest = localMap.get(remRest.id);
+        if (!locRest) {
+          localMap.set(remRest.id, remRest);
+          changed = true;
+        } else {
+          // Besuche zusammenführen
+          const visitMap = new Map((locRest.visits || []).map(v => [v.id, v]));
+          (remRest.visits || []).forEach(remV => {
+            const locV = visitMap.get(remV.id);
+            if (!locV || (remV.updatedAt || '') > (locV.updatedAt || '')) {
+              visitMap.set(remV.id, remV);
+              changed = true;
+            }
+          });
+          const mergedVisits = Array.from(visitMap.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+          if ((remRest.updatedAt || '') > (locRest.updatedAt || '')) {
+            localMap.set(remRest.id, { ...remRest, visits: mergedVisits });
+            changed = true;
+          } else {
+            locRest.visits = mergedVisits;
+          }
+        }
+      });
+
+      // Gelöschte Einträge entfernen
+      restaurants = Array.from(localMap.values()).filter(r => {
+        const tombTime = deletedTombstones[r.id];
+        if (tombTime && tombTime >= (r.updatedAt || '')) {
+          changed = true;
+          return false;
+        }
+        return true;
+      });
+
+      if (changed) {
+        saveDataToStorage();
+        renderRestaurantsList();
+        renderDishesTab();
+      }
+      return changed;
+    }
+
+    async function triggerP2PSync(isManual = false) {
+      if (!p2pConfig.roomId || !p2pConfig.keyB64) return;
+      closeActiveP2PSession();
+
+      updateP2PStatusUI('syncing', 'Gruppen-Abgleich läuft...', 'Suche nach aktiven Gruppenmitgliedern (E2E-verschlüsselt)...');
+
+      const encryptedSnapshot = await encryptPayload({
+        sender: p2pConfig.deviceId,
+        restaurants,
+        tombstones: deletedTombstones
+      }, p2pConfig.keyB64);
+
+      // 1. Lokaler BroadcastChannel (funktioniert auch in der Sandbox zwischen Tabs)
+      if ('BroadcastChannel' in window) {
+        try {
+          activeBroadcast = new BroadcastChannel(`rt_sync_${p2pConfig.roomId}`);
+          activeBroadcast.onmessage = async (ev) => {
+            if (!ev.data || ev.data.sender === p2pConfig.deviceId) return;
+            try {
+              const decrypted = await decryptPayload(ev.data.packet, p2pConfig.keyB64);
+              const didChange = await mergeSyncedData(decrypted);
+              p2pConfig.lastSyncAt = new Date().toISOString();
+              saveP2PConfig();
+              renderP2PSettingsUI();
+              if (ev.data.type === 'HELLO') {
+                const replyPacket = await encryptPayload({
+                  sender: p2pConfig.deviceId,
+                  restaurants,
+                  tombstones: deletedTombstones
+                }, p2pConfig.keyB64);
+                activeBroadcast.postMessage({ type: 'ACK', sender: p2pConfig.deviceId, packet: replyPacket });
+              }
+              if (didChange) showToast('Neue Gruppen-Bewertungen synchronisiert!', 'success');
+            } catch (e) {}
+          };
+          activeBroadcast.postMessage({ type: 'HELLO', sender: p2pConfig.deviceId, packet: encryptedSnapshot });
+        } catch (e) {}
+      }
+
+      // 2. WebRTC PeerJS Gruppen-Mesh (für geräteübergreifenden Abgleich)
+      if (typeof Peer !== 'undefined' && !isSandboxWebSocketBlocked) {
+        try {
+          const slotIndex = Math.floor(Math.random() * 6);
+          const myPeerId = `${p2pConfig.roomId}_slot_${slotIndex}`;
+          activePeer = new Peer(myPeerId, { debug: 0 });
+
+          activePeer.on('error', (err) => {
+            if (String(err).includes('SecurityError') || String(err).includes('WebSocket')) {
+              markSandboxWebSocketBlocked();
+            }
+          });
+
+          activePeer.on('connection', (conn) => {
+            conn.on('data', async (msg) => {
+              if (!msg || !msg.packet) return;
+              try {
+                const decrypted = await decryptPayload(msg.packet, p2pConfig.keyB64);
+                const didChange = await mergeSyncedData(decrypted);
+                const reply = await encryptPayload({
+                  sender: p2pConfig.deviceId,
+                  restaurants,
+                  tombstones: deletedTombstones
+                }, p2pConfig.keyB64);
+                conn.send({ packet: reply });
+                p2pConfig.lastSyncAt = new Date().toISOString();
+                saveP2PConfig();
+                renderP2PSettingsUI();
+                if (didChange) showToast('Gruppendaten aktualisiert!', 'success');
+              } catch (e) {}
+            });
+          });
+
+          activePeer.on('open', () => {
+            for (let i = 0; i < 6; i++) {
+              if (i === slotIndex) continue;
+              const targetId = `${p2pConfig.roomId}_slot_${i}`;
+              try {
+                const conn = activePeer.connect(targetId, { reliable: true });
+                conn.on('open', () => {
+                  conn.send({ packet: encryptedSnapshot });
+                });
+                conn.on('data', async (msg) => {
+                  if (!msg || !msg.packet) return;
+                  try {
+                    const decrypted = await decryptPayload(msg.packet, p2pConfig.keyB64);
+                    const didChange = await mergeSyncedData(decrypted);
+                    p2pConfig.lastSyncAt = new Date().toISOString();
+                    saveP2PConfig();
+                    renderP2PSettingsUI();
+                    if (didChange) showToast('Gruppendaten synchronisiert!', 'success');
+                  } catch (e) {}
+                });
+              } catch (e) {}
+            }
+          });
+        } catch (e) {
+          markSandboxWebSocketBlocked();
+        }
+      }
+
+      // Verbindung nach 8 Sekunden automatisch wieder trennen (Sync nur beim Öffnen)
+      p2pSyncTimer = setTimeout(() => {
+        closeActiveP2PSession();
+        p2pConfig.lastSyncAt = new Date().toISOString();
+        saveP2PConfig();
+        renderP2PSettingsUI();
+        updateP2PStatusUI('synced', 'Abgleich abgeschlossen (Verbindung getrennt)', 'Synchronisiert nur beim Öffnen der App – spart Akku & Datenvolumen.');
+        if (isManual) showToast('Gruppen-Abgleich abgeschlossen.', 'success');
+      }, 8000);
+    }
+
+    // ==================== EXPORT, BACKUP & DATENVERWALTUNG ====================
+    function formatRestaurantAsPlainText(r) {
+      const lines = [
+        `========================================`,
+        `${r.name} (${r.rating || 0}/5 Sterne)${r.isFavorite ? ' ♥ FAVORIT' : ''}`,
+        `Adresse: ${[r.street, r.city, r.state, r.country].filter(Boolean).join(', ') || 'Keine'}`,
+        `Kategorien: ${(r.categories || []).join(', ') || 'Keine'}`,
+        r.notes ? `Notizen: ${r.notes}` : null,
+        `Besuche (${(r.visits || []).length}):`
+      ].filter(Boolean);
+
+      (r.visits || []).forEach(v => {
+        lines.push(`  - Besuch am ${formatDateDE(v.date)}: ${v.notes || ''}`);
+        (v.dishes || []).forEach(d => {
+          lines.push(`      * ${d.name} [Nochmal: ${d.reorder === 'yes' ? 'Ja' : d.reorder === 'maybe' ? 'Vielleicht' : 'Nein'}] ${d.notes ? `– ${d.notes}` : ''}`);
+        });
+      });
+      return lines.join('\n');
+    }
+
+    function downloadFile(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportAllAsText() {
+      const txt = restaurants.map(formatRestaurantAsPlainText).join('\n\n');
+      downloadFile('restaurant-tracker-export.txt', txt, 'text/plain;charset=utf-8');
+      showToast('Text-Export heruntergeladen.', 'success');
+    }
+
+    function exportAllAsDoc() {
+      const html = `<html><head><meta charset="utf-8"><title>Restaurant Tracker</title></head><body><h1>Restaurant Tracker – Essenstagebuch</h1><pre>${escapeHtml(restaurants.map(formatRestaurantAsPlainText).join('\n\n'))}</pre></body></html>`;
+      downloadFile('restaurant-tracker-export.doc', html, 'application/msword;charset=utf-8');
+      showToast('Word-Dokument heruntergeladen.', 'success');
+    }
+
+    function printAllRestaurants() {
+      const printArea = document.getElementById('print-area');
+      printArea.classList.remove('hidden');
+      printArea.innerHTML = `<h1>Restaurant Tracker – Essenstagebuch</h1><pre style="white-space:pre-wrap;font-family:sans-serif;">${escapeHtml(restaurants.map(formatRestaurantAsPlainText).join('\n\n'))}</pre>`;
+      window.print();
+      printArea.classList.add('hidden');
+    }
+
+    function exportSingleAsText() {
+      if (!editingRestaurant) return;
+      toggleDetailMoreMenu();
+      downloadFile(`${editingRestaurant.name || 'restaurant'}.txt`, formatRestaurantAsPlainText(editingRestaurant), 'text/plain;charset=utf-8');
+      showToast('Restaurant als Text exportiert.', 'success');
+    }
+
+    function exportSingleAsDoc() {
+      if (!editingRestaurant) return;
+      toggleDetailMoreMenu();
+      const html = `<html><head><meta charset="utf-8"></head><body><pre>${escapeHtml(formatRestaurantAsPlainText(editingRestaurant))}</pre></body></html>`;
+      downloadFile(`${editingRestaurant.name || 'restaurant'}.doc`, html, 'application/msword;charset=utf-8');
+      showToast('Restaurant als Word-Datei exportiert.', 'success');
+    }
+
+    function printSingleRestaurant() {
+      if (!editingRestaurant) return;
+      toggleDetailMoreMenu();
+      const printArea = document.getElementById('print-area');
+      printArea.classList.remove('hidden');
+      printArea.innerHTML = `<pre style="white-space:pre-wrap;font-family:sans-serif;">${escapeHtml(formatRestaurantAsPlainText(editingRestaurant))}</pre>`;
+      window.print();
+      printArea.classList.add('hidden');
+    }
+
+    function downloadJsonBackup() {
+      const payload = JSON.stringify({
+        exportedAt: new Date().toISOString(),
+        restaurants,
+        tombstones: deletedTombstones
+      }, null, 2);
+      downloadFile(`restaurant-tracker-backup-${new Date().toISOString().split('T')[0]}.json`, payload, 'application/json');
+      showToast('JSON-Backup heruntergeladen.', 'success');
+    }
+
+    function restoreJsonBackup(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const list = Array.isArray(parsed) ? parsed : parsed.restaurants;
+          if (!Array.isArray(list)) throw new Error('Ungültiges Format');
+          restaurants = list;
+          if (parsed.tombstones) deletedTombstones = parsed.tombstones;
+          saveDataToStorage();
+          renderRestaurantsList();
+          renderDishesTab();
+          showToast('Backup erfolgreich wiederhergestellt!', 'success');
+        } catch (err) {
+          showToast('Fehlerhafte Backup-Datei.', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function confirmResetDemoData() {
+      openConfirmModal({
+        title: 'Beispieldaten wiederherstellen?',
+        message: 'Deine aktuellen Einträge werden durch die deutschen Beispiel-Restaurants ersetzt.',
+        okText: 'Beispieldaten laden',
+        onConfirm: () => {
+          restaurants = JSON.parse(JSON.stringify(DEMO_DATA));
+          deletedTombstones = {};
+          saveDataToStorage();
+          renderRestaurantsList();
+          renderDishesTab();
+          showToast('Beispieldaten wiederhergestellt.', 'success');
+        }
+      });
+    }
+
+    function confirmDeleteAllData() {
+      openConfirmModal({
+        title: 'Alle Daten unwiderruflich löschen?',
+        message: 'Alle Restaurants, Besuche, Gerichte und Fotos werden dauerhaft gelöscht.',
+        okText: 'Alles löschen',
+        onConfirm: () => {
+          restaurants = [];
+          deletedTombstones = {};
+          saveDataToStorage();
+          renderRestaurantsList();
+          renderDishesTab();
+          showToast('Alle Daten wurden gelöscht.', 'info');
+        }
+      });
+    }
+  </script>
+</body>
+</html>
